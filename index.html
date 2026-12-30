@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Trockentipp</title>
+<meta name="theme-color" content="#10151f"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Trockentipp">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<style>
+:root{--bg:#10151f;--s1:#1a2230;--s2:#263145;--tx:#f1f4f9;--mu:#a3afc2;--ac:#ffc145;--on:#1d1500;--ok:#5fd6a0;--no:#ff8a80;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}button{border:0;background:var(--s2);border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer}
+button:disabled{opacity:.45}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.pri{background:var(--ac);color:var(--on);font-weight:700}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(env(safe-area-inset-top) + 8px) 16px 8px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--s2)}
+header h1{font-size:18px;margin:0;flex:1;line-height:1.15}header small{display:block;font-size:12px;font-weight:400;color:var(--mu)}
+#bal{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+main{max-width:640px;margin:auto;padding:12px 16px calc(150px + env(safe-area-inset-bottom))}
+nav{position:fixed;z-index:6;bottom:0;left:0;right:0;background:var(--s1);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border-radius:0;color:var(--mu);font-size:13px;padding:14px 2px}nav .on{color:var(--ac);font-weight:700;box-shadow:inset 0 2px var(--ac)}
+.row{display:flex;gap:8px;align-items:center}.row>*{min-width:0}.scroll{overflow-x:auto;margin:0 -16px 10px;padding:3px 16px;scrollbar-width:none}
+.chip{white-space:nowrap;flex:none;font-size:14px;padding:8px 13px}.chip.on{background:var(--tx);color:var(--bg);font-weight:600}
+.card{background:var(--s1);border-radius:14px;padding:14px;margin-bottom:10px}
+.mu{color:var(--mu);font-size:13px}.day{font-size:15px;margin:18px 0 8px}h2{font-size:18px;margin:4px 0 10px}
+.teams{font-weight:600;margin:2px 0 8px;overflow-wrap:anywhere}.sp{justify-content:space-between}
+.mk{margin-top:8px}.odds{display:flex;gap:6px;margin-top:4px}.odds button{flex:1;min-width:0;padding:6px 4px;display:flex;flex-direction:column;align-items:center;line-height:1.25}
+.odds span{font-size:12px;color:var(--mu);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.odds b{font-variant-numeric:tabular-nums}
+.odds .on{background:var(--ac);color:var(--on)}.odds .on span{color:var(--on)}
+.note{border:1px solid var(--s2);border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px;color:var(--mu)}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}td,th{padding:8px 3px;text-align:right;border-bottom:1px solid var(--s2)}th{color:var(--mu);font-weight:500}td:nth-child(2),th:nth-child(2){text-align:left;width:50%}
+label{display:block;font-size:14px;color:var(--mu);margin:10px 0 4px}input,select{width:100%;background:var(--bg);border:1px solid #66748c;border-radius:10px;padding:10px 12px;min-height:46px}input:disabled{opacity:.6}
+#bar{position:fixed;z-index:6;left:16px;right:16px;bottom:calc(58px + env(safe-area-inset-bottom));max-width:608px;margin:auto;display:flex;justify-content:space-between}
+dialog{border:0;color:inherit;background:var(--s1);width:100%;max-width:640px;margin:auto auto 0;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:88dvh;overflow:auto}dialog::backdrop{background:#000a}
+.won{color:var(--ok)}.lost{color:var(--no)}.void{color:var(--mu)}.leg{border-top:1px solid var(--s2);padding:9px 0}.x{min-width:44px;background:none}
+#toast{position:fixed;z-index:9;left:16px;right:16px;top:calc(env(safe-area-inset-top) + 70px);max-width:560px;margin:auto;background:var(--tx);color:var(--bg);padding:12px 14px;border-radius:12px;font-size:15px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid b{display:block;font-size:19px;font-variant-numeric:tabular-nums}a{color:var(--ac)}
+</style></head><body>
+<header><h1>Trockentipp<small>Simulation mit Spielgeld</small></h1><span id="bal"></span><button id="login"></button></header>
+<main id="main"></main>
+<button id="bar" class="pri" hidden></button>
+<nav id="nav"></nav>
+<dialog id="slip" aria-label="Wettschein"></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+'use strict';
+const LEAGUES=[
+ {id:'bl1',n:'Bundesliga',o:'soccer_germany_bundesliga',e:'soccer/ger.1'},
+ {id:'bl2',n:'2. Bundesliga',o:'soccer_germany_bundesliga2',e:'soccer/ger.2'},
+ {id:'cl',n:'Champions League',o:'soccer_uefa_champs_league',e:'soccer/uefa.champions'},
+ {id:'epl',n:'Premier League',o:'soccer_epl',e:'soccer/eng.1'},
+ {id:'nfl',n:'NFL',o:'americanfootball_nfl',e:'football/nfl',nfl:true}];
+const BOOKS={best:'Beste Quote',tipico_de:'Tipico',bwin_de:'bwin',betano_de:'Betano',interwetten_de:'Interwetten',winamax_de:'Winamax',merkurbets_de:'Merkur Bets'};
+const H=36e5,$=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const eur=c=>(c/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
+const dec=(n,d=2)=>Number(n).toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
+const num=s=>{s=String(s).trim().replace(/[€\s]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');return /^\d+(\.\d+)?$/.test(s)?+s:NaN};
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('tt.'+k))??d}catch{return d}};
+const save=(k,v)=>{try{localStorage.setItem('tt.'+k,JSON.stringify(v));return true}catch{toast('Speichern fehlgeschlagen. Bitte ein Backup exportieren.');return false}};
+let acc=Object.assign({bal:100000,on:false,fee:0,book:'best'},load('acc',{})),bets=load('bets',[]),cache=load('cache',{}),key=load('key',''),quota=load('quota',null);
+let tab='games',view='odds',lg='bl1',sel=[],stake='10',busy=false,filter='open';
+const L=id=>LEAGUES.find(l=>l.id===id);
+const persist=()=>save('acc',acc)&&save('bets',bets);
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,4000)}
+
+/* ---------- Daten ---------- */
+async function getJSON(url){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);
+  try{const r=await fetch(url,{signal:c.signal});
+    if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;throw e}
+    return{data:await r.json(),head:r.headers}}finally{clearTimeout(t)}
+}
+const ymd=t=>new Date(t).toISOString().slice(0,10).replace(/-/g,'');
+async function fetchFixtures(l,from,to){
+  const{data}=await getJSON(`https://site.api.espn.com/apis/site/v2/sports/${l.e}/scoreboard?limit=300&dates=${ymd(from)}-${ymd(to)}`);
+  return(data.events||[]).map(ev=>{const c=ev.competitions?.[0]||{},g=s=>(c.competitors||[]).find(x=>x.homeAway===s)||{},st=(ev.status||c.status||{}).type||{};
+    return{id:String(ev.id),t:Date.parse(ev.date),h:g('home').team?.displayName||'?',a:g('away').team?.displayName||'?',hs:+g('home').score,as:+g('away').score,st:st.name||'',state:st.state||'pre',done:!!st.completed}})
+    .filter(f=>f.h!=='?'&&f.a!=='?'&&f.t).sort((a,b)=>a.t-b.t);
+}
+async function fetchTable(l){
+  const{data}=await getJSON(`https://site.api.espn.com/apis/v2/sports/${l.e}/standings`);
+  return(data.children||[data]).filter(c=>c.standings).map(c=>({n:c.name||'',rows:(c.standings.entries||[]).map(e=>{
+    const s=n=>+(e.stats||[]).find(x=>x.name===n)?.value||0;
+    return{n:e.team?.displayName||'',w:s('wins'),d:s('ties'),l:s('losses'),diff:s('pointDifferential'),p:s('points'),pct:s('winPercent'),r:s('rank')||s('playoffSeed')}})
+    .sort((a,b)=>l.nfl?b.pct-a.pct||a.r-b.r:a.r-b.r)}));
+}
+async function refresh(force){
+  const l=L(lg),c=cache[l.id]??={};
+  if(busy||(!force&&c.at&&Date.now()-c.at<10*6e4))return;
+  busy=true;render();
+  const[f,t]=await Promise.allSettled([fetchFixtures(l,Date.now()-8*24*H,Date.now()+21*24*H),fetchTable(l)]);
+  if(f.status==='fulfilled')c.fix=f.value;if(t.status==='fulfilled')c.tab=t.value;
+  c.err=f.status!=='fulfilled'||t.status!=='fulfilled';if(!c.err)c.at=Date.now();
+  save('cache',cache);busy=false;await settle();render();
+}
+async function loadOdds(){
+  const l=L(lg);if(!key||busy)return;busy=true;render();
+  try{
+    const m=l.nfl?'h2h,spreads,totals':'h2h,totals';
+    const{data,head}=await getJSON(`https://api.the-odds-api.com/v4/sports/${l.o}/odds/?regions=de&markets=${m}&oddsFormat=decimal&apiKey=${encodeURIComponent(key)}`);
+    (cache[l.id]??={}).odds=data;cache[l.id].oat=Date.now();
+    const q=head.get('x-requests-remaining');if(q!==null){quota=+q;save('quota',quota)}
+    save('cache',cache);syncSlip();toast(data.length?`${data.length} Spiele mit Quoten geladen`:'Für diese Liga gibt es gerade keine Quoten.');
+  }catch(e){toast(e.status===401?'API-Key ungültig oder Monatskontingent verbraucht.':e.status===429?'Zu viele Anfragen. Kurz warten.':e.status===404||e.status===422?'Diese Liga liefert gerade keine Quoten.':'Quoten nicht erreichbar. Internetverbindung prüfen.')}
+  busy=false;render();
+}
+
+/* ---------- Quoten ---------- */
+const okLine=p=>Number.isFinite(p)&&Number.isInteger(p*2);
+function realMarkets(ev,l){
+  const books=(ev.bookmakers||[]).filter(b=>acc.book==='best'||b.key===acc.book),out=[];
+  const collect=k=>books.flatMap(b=>(b.markets||[]).filter(m=>m.key===k).map(m=>({b:b.title,o:m.outcomes||[]})));
+  const best=(ms,test)=>{let r=null;for(const m of ms)for(const o of m.o)if(test(o)&&o.price>1&&(!r||o.price>r.q))r={q:o.price,b:m.b};return r};
+  const add=(k,title,defs)=>{if(defs.every(d=>d.r))out.push({title,o:defs.map(d=>({k:k+d.s,lab:d.lab,q:d.r.q,b:d.r.b,side:d.s,m:k,pt:d.pt??null,mt:title}))})};
+  const h=collect('h2h'),H2=[{s:'h',lab:l.nfl?ev.home_team:'1',r:best(h,o=>o.name===ev.home_team)}];
+  if(!l.nfl)H2.push({s:'d',lab:'X',r:best(h,o=>o.name==='Draw')});
+  H2.push({s:'a',lab:l.nfl?ev.away_team:'2',r:best(h,o=>o.name===ev.away_team)});add('w',l.nfl?'Sieger inkl. Verlängerung':'Endergebnis',H2);
+  const common=(ms,name)=>{const n={};ms.forEach(m=>m.o.forEach(o=>{if(o.name===name&&okLine(o.point))n[o.point]=(n[o.point]||0)+1}));const s=Object.entries(n).sort((a,b)=>b[1]-a[1]||Math.abs(a[0]-2.5)-Math.abs(b[0]-2.5))[0];return s?+s[0]:null};
+  const sp=collect('spreads'),p=common(sp,ev.home_team);
+  if(p!==null)add('s','Handicap',[{s:'h',pt:p,lab:`${ev.home_team} ${sg(p)}`,r:best(sp,o=>o.name===ev.home_team&&o.point===p)},{s:'a',pt:-p,lab:`${ev.away_team} ${sg(-p)}`,r:best(sp,o=>o.name===ev.away_team&&o.point===-p)}]);
+  const to=collect('totals'),q=common(to,'Over');
+  if(q!==null)add('t',l.nfl?'Punkte':'Tore',[{s:'o',pt:q,lab:'Über '+dec(q,1),r:best(to,o=>o.name==='Over'&&o.point===q)},{s:'u',pt:q,lab:'Unter '+dec(q,1),r:best(to,o=>o.name==='Under'&&o.point===q)}]);
+  return out;
+}
+const sg=p=>(p>0?'+':'')+dec(p,1);
+const phi=z=>{const t=1/(1+.2316419*Math.abs(z)),d=.3989423*Math.exp(-z*z/2),p=d*t*(.3193815+t*(-.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-p:p};
+function demoMarkets(f,l){ // berechnete Quoten aus Tabellenstärke, mit 6 % Marge
+  const rows=(cache[l.id]?.tab||[]).flatMap(g=>g.rows),r=n=>rows.find(x=>x.n===n),str=x=>{if(!x)return l.nfl?.5:1.35;const g=x.w+x.d+x.l;return g?(l.nfl?(x.w+x.d/2)/g:(3*x.w+x.d)/g):(l.nfl?.5:1.35)};
+  const d=str(r(f.h))-str(r(f.a)),q=p=>Math.min(26,Math.max(1.02,Math.round(100/(p*1.06))/100)),out=[];
+  const add=(k,title,a)=>out.push({title,o:a.map(([s,lab,p,pt])=>({k:k+s,lab,q:q(p),b:'Demo',side:s,m:k,pt:pt??null,mt:title}))});
+  if(l.nfl){const e=d*12+1.5,p=phi(e/13),ln=-(Math.round(e-.5)+.5);
+    add('w','Sieger inkl. Verlängerung',[['h',f.h,p],['a',f.a,1-p]]);const c=phi((e+ln)/13);
+    add('s','Handicap',[['h',`${f.h} ${sg(ln)}`,c,ln],['a',`${f.a} ${sg(-ln)}`,1-c,-ln]]);add('t','Punkte',[['o','Über 45,5',.5,45.5],['u','Unter 45,5',.5,45.5]]);
+  }else{const lh=1.6*Math.exp(d*.28),la=1.25*Math.exp(-d*.28),P=(m,k)=>{let x=Math.exp(-m);for(let i=1;i<=k;i++)x*=m/i;return x};let h=0,x=0,a=0,o=0;
+    for(let i=0;i<11;i++)for(let j=0;j<11;j++){const p=P(lh,i)*P(la,j);if(i>j)h+=p;else if(i===j)x+=p;else a+=p;if(i+j>2.5)o+=p}
+    add('w','Endergebnis',[['h','1',h],['d','X',x],['a','2',a]]);add('t','Tore',[['o','Über 2,5',o,2.5],['u','Unter 2,5',1-o,2.5]])}
+  return out;
+}
+function games(id){
+  const l=L(id),c=cache[id]||{},now=Date.now();
+  if(key)return(c.odds||[]).map(e=>({id:e.id,t:Date.parse(e.commence_time),h:e.home_team,a:e.away_team,l:id,m:realMarkets(e,l)})).filter(g=>g.t>now&&g.m.length).sort((a,b)=>a.t-b.t);
+  return(c.fix||[]).filter(f=>f.t>now&&f.state==='pre'&&!/POSTPONED|CANCEL/.test(f.st)).map(f=>({id:f.id,t:f.t,h:f.h,a:f.a,l:id,m:demoMarkets(f,l)}));
+}
+function syncSlip(){ // Quoten im Wettschein nachziehen, weggefallene Tipps entfernen
+  sel=sel.map(s=>{const g=games(s.l).find(g=>g.id===s.id),o=g?.m.flatMap(m=>m.o).find(o=>o.k===s.k);return o?{...s,...o}:null}).filter(Boolean);
+}
+
+/* ---------- Auswertung ---------- */
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/ß/g,'ss').replace(/\bkoln\b/g,'cologne').replace(/\bmunchen\b/g,'munich').split(/[^a-z0-9]+/).filter(w=>w&&!/^(fc|sc|sv|fsv|tsg|vfb|vfl|cf|ac|as|afc|rb|bv|tsv|ssv|spvgg|de|\d+)$/.test(w));
+const sim=(a,b)=>{const x=norm(a),y=norm(b);return x.length&&y.length?x.filter(w=>y.includes(w)).length/Math.min(x.length,y.length):0};
+function findFix(leg,fix){
+  const exact=fix.find(f=>f.id===leg.id);if(exact)return exact;
+  const c=fix.filter(f=>Math.abs(f.t-leg.t)<36*H).map(f=>({f,h:sim(f.h,leg.h),a:sim(f.a,leg.a)})).filter(x=>x.h>=.5&&x.a>=.5).sort((x,y)=>y.h+y.a-x.h-x.a);
+  return c.length&&(c.length===1||c[0].h+c[0].a>c[1].h+c[1].a)?c[0].f:null;
+}
+function grade(leg,h,a,nfl){
+  if(leg.m==='w'){if(nfl&&h===a)return'void';return leg.side===(h>a?'h':h<a?'a':'d')?'won':'lost'}
+  const v=leg.m==='s'?(leg.side==='h'?h-a:a-h)+leg.pt:leg.side==='o'?h+a-leg.pt:leg.pt-h-a;
+  return v>0?'won':v<0?'lost':'void';
+}
+function finish(b){
+  if(b.res!=='open')return;const r=b.legs.map(l=>l.res);
+  if(r.includes('lost')){b.res='lost';b.pay=0}
+  else if(!r.includes('open')){const all=r.every(x=>x==='void');b.res=all?'void':'won';b.pay=all?b.stake+b.fee:Math.round(b.stake*b.legs.reduce((q,l)=>q*(l.res==='won'?l.q:1),1));acc.bal+=b.pay}
+  if(b.res!=='open')b.end=Date.now();
+}
+async function settle(manual){
+  const due=bets.filter(b=>b.res==='open').flatMap(b=>b.legs).filter(l=>l.res==='open'&&l.t<Date.now()-1.5*H);
+  if(!due.length){if(manual)toast('Keine beendeten Spiele offen.');return}
+  let failed=false;
+  for(const id of new Set(due.map(l=>l.l))){
+    const ls=due.filter(x=>x.l===id),l=L(id);let fix;
+    try{fix=await fetchFixtures(l,Math.min(...ls.map(x=>x.t))-24*H,Math.max(...ls.map(x=>x.t))+36*H)}catch{failed=true;continue}
+    for(const leg of ls){if(leg.res!=='open')continue;const f=findFix(leg,fix);if(!f)continue;
+      if(/POSTPONED|CANCEL|ABANDON/.test(f.st))leg.res='void';
+      // Fußballwetten gelten für 90 Minuten: nach Verlängerung/Elfmeterschießen manuell auswerten
+      else if(f.done&&Number.isFinite(f.hs)&&Number.isFinite(f.as)&&(l.nfl||!/AET|PEN|EXTRA|OVERTIME/.test(f.st))){leg.score=f.hs+':'+f.as;leg.res=grade(leg,f.hs,f.as,l.nfl)}}
+  }
+  const n=bets.filter(b=>{const o=b.res==='open';finish(b);return o&&b.res!=='open'}).length;persist();
+  if(n)toast(n===1?'1 Wette ausgewertet':n+' Wetten ausgewertet');else if(manual)toast(failed?'Ergebnisse nicht erreichbar.':'Noch kein neues Ergebnis.');
+}
+
+/* ---------- Ansicht ---------- */
+const day=t=>new Date(t).toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'2-digit'}),clock=t=>new Date(t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),stamp=t=>new Date(t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+const chips=()=>`<div class="row scroll">${LEAGUES.map(l=>`<button class="chip ${l.id===lg?'on':''}" data-a="lg" data-v="${l.id}">${l.n}</button>`).join('')}</div>`;
+const byDay=(a,fn)=>{let d='';return a.map(x=>{const n=day(x.t);return(n!==d?`<h3 class="day">${d=n}</h3>`:'')+fn(x)}).join('')};
+function vGames(){
+  const c=cache[lg]||{};let h=chips()+`<div class="row" style="margin-bottom:10px"><button class="chip ${view==='odds'?'on':''}" data-a="view" data-v="odds">Quoten</button><button class="chip ${view==='plan'?'on':''}" data-a="view" data-v="plan">Spielplan</button></div>`;
+  if(view==='plan'){h+=c.err?'<div class="note">Spieldaten konnten nicht vollständig aktualisiert werden.</div>':'';
+    return h+(c.fix?.length?byDay(c.fix,f=>`<div class="card row sp"><div><div>${esc(f.h)}</div><div>${esc(f.a)}</div></div><div style="text-align:right">${f.state==='pre'?clock(f.t):`<b>${f.hs}<br>${f.as}</b>`}<div class="mu">${/POSTPONED/.test(f.st)?'verlegt':f.state==='in'?'läuft':f.done?'beendet':''}</div></div></div>`):`<div class="card">${busy?'Lade Spielplan …':'Keine Spiele im Zeitraum.'}</div>`)}
+  h+=key?`<div class="row sp" style="margin-bottom:10px"><span class="mu">${c.oat?'Quoten von '+stamp(c.oat):'Noch keine Quoten geladen'}${quota!==null?`<br>${quota} Credits übrig`:''}</span><button class="pri" data-a="odds" ${busy?'disabled':''}>${busy?'Lädt …':`Quoten laden (${L(lg).nfl?3:2} Credits)`}</button></div>`
+   :'<div class="note"><b>Demo-Quoten:</b> aus der Tabelle berechnet, nicht von Anbietern. Echte Quoten schaltest du unter „Konto“ mit einem API-Key frei.</div>';
+  const g=games(lg);if(!g.length)return h+`<div class="card">${busy?'Lade Spiele …':key?'Lade die Quoten für diese Liga.':c.err?'Spieldaten nicht erreichbar. <button data-a="reload">Erneut versuchen</button>':'In den nächsten drei Wochen steht kein Spiel an.'}</div>`;
+  return h+byDay(g,x=>`<div class="card"><div class="mu">${clock(x.t)} Uhr</div><div class="teams">${esc(x.h)} – ${esc(x.a)}</div>${x.m.map(m=>`<div class="mk"><div class="mu">${m.title}</div><div class="odds">${m.o.map(o=>`<button data-a="pick" data-g="${esc(x.id)}" data-v="${o.k}" class="${sel.some(s=>s.id===x.id&&s.k===o.k)?'on':''}"><span>${esc(o.lab)}</span><b>${dec(o.q)}</b>${key?`<span>${esc(o.b.replace(' (DE)',''))}</span>`:''}</button>`).join('')}</div></div>`).join('')}</div>`);
+}
+function vTable(){
+  const l=L(lg),t=cache[lg]?.tab;if(!t?.length)return chips()+`<div class="card">${busy?'Lade Tabelle …':'Tabelle nicht verfügbar. <button data-a="reload">Erneut versuchen</button>'}</div>`;
+  return chips()+t.map(g=>`<div class="card"><h2>${esc(g.n)}</h2><table><tr><th>#</th><th>Team</th>${l.nfl?'<th>S</th><th>N</th><th>U</th><th>Diff</th>':'<th>Sp</th><th>Diff</th><th>Pkt</th>'}</tr>${g.rows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.n)}</td>${l.nfl?`<td>${r.w}</td><td>${r.l}</td><td>${r.d}</td><td>${r.diff}</td>`:`<td>${r.w+r.d+r.l}</td><td>${r.diff}</td><td><b>${r.p}</b></td>`}</tr>`).join('')}</table></div>`).join('');
+}
+const RES={open:'Offen',won:'Gewonnen',lost:'Verloren',void:'Storniert'};
+function vBets(){
+  const list=bets.filter(b=>filter==='open'?b.res==='open':b.res!=='open');
+  return`<div class="row" style="margin-bottom:12px"><button class="chip ${filter==='open'?'on':''}" data-a="filter" data-v="open">Offen</button><button class="chip ${filter!=='open'?'on':''}" data-a="filter" data-v="done">Ausgewertet</button><button class="chip" data-a="settle" style="margin-left:auto">Auswerten</button></div>`+
+  (list.map(b=>`<div class="card"><div class="row sp"><b>${b.legs.length>1?`Kombi mit ${b.legs.length} Tipps`:'Einzelwette'}</b><b class="${b.res}">${RES[b.res]}</b></div><div class="mu">${stamp(b.at)}</div>${b.legs.map((l,i)=>`<div class="leg"><div class="mu">${esc(l.h)} – ${esc(l.a)}${l.score?` · <b>${esc(l.score)}</b>`:` · ${stamp(l.t)}`}</div><div class="row sp"><span>${esc(l.mt)}: ${esc(l.lab)}</span><b class="${l.res}">${dec(l.q)}</b></div>${l.res==='open'&&b.res==='open'&&l.t<Date.now()-3*H?`<div class="mu" style="margin-top:6px">Kein Ergebnis gefunden? Selbst eintragen:</div><div class="odds">${[['won','Gewonnen'],['lost','Verloren'],['void','Storno']].map(([v,n])=>`<button data-a="man" data-b="${b.id}" data-i="${i}" data-v="${v}">${n}</button>`).join('')}</div>`:''}</div>`).join('')}<div class="leg row sp"><span>Einsatz ${eur(b.stake)}${b.fee?`<br><span class="mu">zzgl. ${eur(b.fee)} Gebühr</span>`:''}</span><b>${b.res==='open'?'Möglich '+eur(Math.round(b.stake*b.legs.reduce((q,l)=>q*(l.res==='void'?1:l.q),1))):'Auszahlung '+eur(b.pay)}</b></div></div>`).join('')||`<div class="card">${filter==='open'?'Keine offenen Wetten.':'Noch keine ausgewerteten Wetten.'}</div>`);
+}
+function vAcc(){
+  const d=bets.filter(b=>b.res!=='open'),st=d.reduce((s,b)=>s+b.stake+b.fee,0),pl=d.reduce((s,b)=>s+b.pay,0)-st,w=d.filter(b=>b.res==='won').length,n=d.filter(b=>b.res!=='void').length,dis=acc.on?'disabled':'';
+  return`<div class="card"><h2>Kontostand</h2><div class="mu">${acc.on?'Eingeloggt: Der Betrag ist gesperrt und ändert sich nur durch Wetten. Zum Anpassen ausloggen.':'Ausgeloggt: Betrag frei wählbar. Zum Wetten einloggen.'}</div>
+  <label for="fb">Spielgeld in Euro</label><input id="fb" inputmode="decimal" value="${dec(acc.bal/100)}" ${dis}>
+  <div class="odds">${[100,500,1000,5000].map(v=>`<button data-a="set" data-v="${v}" ${dis}>${v.toLocaleString('de-DE')} €</button>`).join('')}</div>
+  <label for="ff">Wettgebühr in % vom Einsatz (0 = keine)</label><input id="ff" inputmode="decimal" value="${dec(acc.fee,1)}" ${dis}></div>
+  <div class="card"><h2>Bilanz</h2><div class="grid"><div class="mu">Gewinn/Verlust<b class="${pl<0?'lost':'won'}">${eur(pl)}</b></div><div class="mu">Rendite<b>${st?dec(pl/st*100,1)+' %':'–'}</b></div><div class="mu">Trefferquote<b>${n?dec(w/n*100,0)+' %':'–'}</b></div><div class="mu">Offene Einsätze<b>${eur(bets.filter(b=>b.res==='open').reduce((s,b)=>s+b.stake,0))}</b></div></div></div>
+  <div class="card"><h2>Echte Quoten</h2><div class="mu">Kostenlosen Key bei <a href="https://the-odds-api.com" target="_blank" rel="noopener">the-odds-api.com</a> holen und hier einfügen. Er bleibt auf diesem Gerät und ist nicht im Backup enthalten.</div>
+  <label for="fk">API-Key</label><input id="fk" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(key)}"><label for="fo">Anbieter</label><select id="fo">${Object.entries(BOOKS).map(([k,n])=>`<option value="${k}" ${acc.book===k?'selected':''}>${n}</option>`).join('')}</select></div>
+  <div class="card"><h2>Backup</h2><div class="row"><button data-a="exp">Exportieren</button><button data-a="imp">Importieren</button><input id="fi" type="file" accept=".json,application/json" hidden></div></div>
+  <p class="mu">Reine Simulation ohne echtes Geld und ohne Verbindung zu einem Wettanbieter. Ab 18.</p>`;
+}
+function render(){
+  $('#bal').textContent=eur(acc.bal);const b=$('#login');b.textContent=acc.on?'Logout':'Login';b.className=acc.on?'':'pri';
+  $('#nav').innerHTML=[['games','Spiele'],['table','Tabellen'],['bets','Meine Wetten'],['acc','Konto']].map(([k,n])=>`<button data-a="tab" data-v="${k}" class="${tab===k?'on':''}" ${tab===k?'aria-current="page"':''}>${n}</button>`).join('');
+  const sc=$('.scroll')?.scrollLeft||0;
+  if(!(tab==='acc'&&$('#main').contains(document.activeElement)&&/INPUT|SELECT/.test(document.activeElement.tagName)))$('#main').innerHTML={games:vGames,table:vTable,bets:vBets,acc:vAcc}[tab]();
+  if($('.scroll'))$('.scroll').scrollLeft=sc;
+  const q=sel.reduce((x,s)=>x*s.q,1);$('#bar').hidden=!sel.length||tab!=='games';$('#bar').innerHTML=`<span>Wettschein (${sel.length})</span><span>Quote ${dec(q)}</span>`;
+}
+function calc(){const s=Math.round(num(stake)*100),fee=Math.round(s*acc.fee/100);return{s,fee,win:Math.round(s*sel.reduce((x,y)=>x*y.q,1))}}
+function sums(){const c=calc(),ok=c.s>0;$('#sum').innerHTML=ok?`${c.fee?`Gebühr ${eur(c.fee)}<br>`:''}Abbuchung ${eur(c.s+c.fee)}<br><b>Mögliche Auszahlung ${eur(c.win)}</b>`:'Bitte einen gültigen Einsatz eingeben.';
+  const p=$('#place');p.disabled=acc.on&&(!ok||c.s+c.fee>acc.bal);p.textContent=!acc.on?'Einloggen und Kontostand sperren':ok&&c.s+c.fee>acc.bal?'Kontostand reicht nicht':'Spielgeld-Wette platzieren'}
+function slip(){
+  if(!sel.length){$('#slip').close();return render()}
+  $('#slip').innerHTML=`<div class="row sp"><h2>${sel.length>1?'Kombiwette':'Einzelwette'}</h2><button data-a="close">Schließen</button></div>${sel.map((s,i)=>`<div class="leg row sp"><div><div class="mu">${esc(s.h)} – ${esc(s.a)}</div>${esc(s.mt)}: ${esc(s.lab)}</div><div class="row"><b>${dec(s.q)}</b><button class="x" data-a="rm" data-v="${i}" aria-label="Tipp entfernen">✕</button></div></div>`).join('')}<label for="fs">Einsatz in Euro</label><input id="fs" inputmode="decimal" value="${esc(stake)}"><p id="sum"></p><button id="place" class="pri" style="width:100%" data-a="place"></button>`;
+  sums();if(!$('#slip').open)$('#slip').showModal();
+}
+function setLogin(v){if(v)commit();acc.on=v;persist();document.activeElement?.blur();render();toast(v?'Eingeloggt. Kontostand gesperrt.':'Ausgeloggt. Kontostand frei anpassbar.')}
+function commit(){ // Kontofelder übernehmen, nur ausgeloggt
+  if(acc.on||!$('#fb'))return;const b=num($('#fb').value),f=num($('#ff').value);
+  if(b>=0&&b<=1e7)acc.bal=Math.round(b*100);else toast('Betrag ungültig (0 bis 10 Mio. €).');
+  if(f>=0&&f<=50)acc.fee=f;else toast('Gebühr ungültig (0 bis 50 %).');persist();$('#bal').textContent=eur(acc.bal);
+}
+function place(){
+  if(!acc.on){setLogin(true);return slip()}
+  const n=sel.length;sel=sel.filter(s=>s.t>Date.now());if(sel.length<n){toast('Angepfiffene Spiele wurden entfernt.');return slip()}
+  const c=calc();if(!(c.s>0)||c.s+c.fee>acc.bal)return;
+  acc.bal-=c.s+c.fee;bets.unshift({id:'b'+Date.now()+Math.floor(Math.random()*1e4),at:Date.now(),stake:c.s,fee:c.fee,res:'open',pay:0,legs:sel.map(s=>({...s,res:'open'}))});
+  persist();sel=[];$('#slip').close();tab='bets';filter='open';render();scrollTo(0,0);toast('Wette platziert');
+}
+function validBackup(d){return d&&d.app==='trockentipp'&&Number.isFinite(d.acc?.bal)&&d.acc.bal>=0&&Number.isFinite(d.acc.fee)&&d.acc.fee>=0&&Array.isArray(d.bets)&&d.bets.every(b=>/^b\d+$/.test(b.id)&&RES[b.res]&&[b.stake,b.fee,b.pay,b.at].every(Number.isFinite)&&Array.isArray(b.legs)&&b.legs.length&&b.legs.every(l=>L(l.l)&&RES[l.res]&&Number.isFinite(l.q)&&Number.isFinite(l.t)&&typeof l.h==='string'&&typeof l.a==='string'))}
+const A={
+  tab(d){tab=d.v;scrollTo(0,0);render();if(tab==='games'||tab==='table')refresh();if(tab==='bets')settle().then(render)},
+  lg(d){lg=d.v;render();refresh()},view(d){view=d.v;render()},filter(d){filter=d.v;render()},reload(){refresh(true)},odds:loadOdds,
+  pick(d){const g=games(lg).find(x=>x.id===d.g),o=g?.m.flatMap(m=>m.o).find(o=>o.k===d.v);if(!o)return render();
+    const had=sel.some(s=>s.id===g.id&&s.k===o.k);sel=sel.filter(s=>s.id!==g.id);if(!had)sel.push({id:g.id,t:g.t,h:g.h,a:g.a,l:g.l,...o});render()},
+  rm(d){sel.splice(+d.v,1);render();slip()},close(){$('#slip').close()},place,
+  settle(){settle(true).then(render)},
+  man(d){const b=bets.find(b=>b.id===d.b);if(!b||b.res!=='open')return;b.legs[+d.i].res=d.v;finish(b);persist();render()},
+  set(d){if(!acc.on){commit();acc.bal=d.v*100;persist();render()}},
+  async exp(){const f=new File([JSON.stringify({app:'trockentipp',v:1,acc:{...acc},bets})],'trockentipp-backup.json',{type:'application/json'});
+    try{if(navigator.canShare?.({files:[f]}))return await navigator.share({files:[f]})}catch(e){if(e.name==='AbortError')return}
+    const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)},
+  imp(){$('#fi').click()}
+};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset)});
+$('#login').onclick=()=>setLogin(!acc.on);$('#bar').onclick=slip;
+document.addEventListener('input',e=>{if(e.target.id==='fs'){stake=e.target.value;sums()}});
+document.addEventListener('change',async e=>{const t=e.target;
+  if(t.id==='fb'||t.id==='ff')commit();
+  if(t.id==='fk'){key=t.value.trim();save('key',key);quota=null;save('quota',null);sel=[];toast(key?'Key gespeichert. Jetzt unter „Spiele“ Quoten laden.':'Key entfernt. Demo-Quoten aktiv.')}
+  if(t.id==='fo'){acc.book=t.value;persist();syncSlip()}
+  if(t.id==='fi'&&t.files[0]){let d;try{d=JSON.parse(await t.files[0].text())}catch{}t.value='';
+    if(!validBackup(d))return toast('Datei ist kein gültiges Trockentipp-Backup.');
+    if(!confirm('Aktuellen Kontostand und alle Wetten durch das Backup ersetzen?'))return;
+    acc={bal:Math.round(d.acc.bal),on:!!d.acc.on,fee:Math.min(50,d.acc.fee),book:BOOKS[d.acc.book]?d.acc.book:'best'};bets=d.bets;persist();sel=[];render();toast('Backup importiert')}
+});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+render();refresh();
+navigator.storage?.persist?.().catch(()=>{});
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
