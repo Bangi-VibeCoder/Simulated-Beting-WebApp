@@ -50,7 +50,7 @@ const LEAGUES=[
  {id:'epl',n:'Premier League',o:'soccer_epl',e:'soccer/eng.1'},
  {id:'nfl',n:'NFL',o:'americanfootball_nfl',e:'football/nfl',nfl:true}];
 const BOOKS={best:'Beste Quote',tipico_de:'Tipico',bwin_de:'bwin',betano_de:'Betano',interwetten_de:'Interwetten',winamax_de:'Winamax',merkurbets_de:'Merkur Bets'};
-const H=36e5,$=s=>document.querySelector(s);
+const VERSION=3,H=36e5,$=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const eur=c=>(c/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
 const dec=(n,d=2)=>Number(n).toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -215,7 +215,7 @@ function vAcc(){
   <div class="card"><h2>Echte Quoten</h2><div class="mu">Kostenlosen Key bei <a href="https://the-odds-api.com" target="_blank" rel="noopener">the-odds-api.com</a> holen und hier einfügen. Er bleibt auf diesem Gerät und ist nicht im Backup enthalten.</div>
   <label for="fk">API-Key</label><input id="fk" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(key)}"><label for="fo">Anbieter</label><select id="fo">${Object.entries(BOOKS).map(([k,n])=>`<option value="${k}" ${acc.book===k?'selected':''}>${n}</option>`).join('')}</select></div>
   <div class="card"><h2>Backup</h2><div class="row"><button data-a="exp">Exportieren</button><button data-a="imp">Importieren</button><input id="fi" type="file" accept=".json,application/json" hidden></div></div>
-  <p class="mu">Reine Simulation ohne echtes Geld und ohne Verbindung zu einem Wettanbieter. Ab 18.</p>`;
+  <p class="mu">Reine Simulation ohne echtes Geld und ohne Verbindung zu einem Wettanbieter. Ab 18.<br>Version ${VERSION}</p>`;
 }
 function render(){
   $('#bal').textContent=eur(acc.bal);const b=$('#login');b.textContent=acc.on?'Logout':'Login';b.className=acc.on?'':'pri';
@@ -276,5 +276,5 @@ document.addEventListener('change',async e=>{const t=e.target;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 render();refresh();
 navigator.storage?.persist?.().catch(()=>{});
-if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(g=>document.addEventListener('visibilitychange',()=>{if(!document.hidden)g.update().catch(()=>{})})).catch(()=>{});
 </script></body></html>
