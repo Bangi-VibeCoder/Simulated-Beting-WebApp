@@ -24,7 +24,7 @@ nav{position:fixed;z-index:6;bottom:0;left:0;right:0;background:var(--s1);border
 .row{display:flex;gap:8px;align-items:center}.row>*{min-width:0}.scroll{overflow-x:auto;margin:0 -16px 10px;padding:3px 16px;scrollbar-width:none}
 .chip{white-space:nowrap;flex:none;font-size:14px;padding:8px 13px}.chip.on{background:var(--tx);color:var(--bg);font-weight:600}
 .card{background:var(--s1);border-radius:14px;padding:14px;margin-bottom:10px}
-.mu{color:var(--mu);font-size:13px}.day,h2{font-family:'Avenir Next Condensed','Avenir Next',system-ui,sans-serif}.day{font-size:18px;margin:18px 0 8px}h2{font-size:21px;margin:4px 0 10px}
+.mu{color:var(--mu);font-size:13px}.rd{margin:22px 0 -8px;padding-bottom:6px;border-bottom:2px solid #6da18c}.day,h2{font-family:'Avenir Next Condensed','Avenir Next',system-ui,sans-serif}.day{font-size:18px;margin:18px 0 8px}h2{font-size:21px;margin:4px 0 10px}
 .teams{font-weight:600;margin:2px 0 8px;overflow-wrap:anywhere}.sp{justify-content:space-between}
 .mk{margin-top:8px}.odds{display:flex;gap:6px;margin-top:4px}.odds button{flex:1;min-width:0;padding:6px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.25}
 .odds span{font-size:12px;color:var(--mu);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.odds button{background:#1a2123;border:1px solid #59686c;border-left:4px solid #2f8f63;border-right:4px solid #2f8f63;border-radius:5px}.odds b{font-variant-numeric:tabular-nums}
@@ -54,7 +54,7 @@ const LEAGUES=[
  {id:'epl',n:'Premier League',o:'soccer_epl',e:'soccer/eng.1'},
  {id:'nfl',n:'NFL',o:'americanfootball_nfl',e:'football/nfl',nfl:true}];
 const BOOKS={best:'Beste Quote',tipico_de:'Tipico',bwin_de:'bwin',betano_de:'Betano',interwetten_de:'Interwetten',winamax_de:'Winamax',merkurbets_de:'Merkur Bets'};
-const VERSION=7,H=36e5,$=s=>document.querySelector(s);
+const VERSION=8,H=36e5,$=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const eur=c=>(c/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
 // Deutsche Vereinsnamen, nur für Anzeige und Ergebnis-Abgleich. Gespeichert bleibt der Originalname der Datenquelle.
@@ -89,18 +89,44 @@ async function getJSON(url){
     if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;throw e}
     return{data:await r.json(),head:r.headers}}finally{clearTimeout(t)}
 }
+// Saison und Runden: „26/27“, „15. Spieltag“, „Woche 17“, „Achtelfinale“ …
+for(const c of Object.values(cache))if(c.fix?.some(f=>f.rd===undefined))c.at=0; // alte Zwischenspeicher ohne Runden neu laden
+const seasonNow=()=>{const d=new Date();return d.getFullYear()-(d.getMonth()<6?1:0)};
+const ss=y=>`${String(y%100).padStart(2,'0')}/${String((y+1)%100).padStart(2,'0')}`;
+const title=(l,g)=>`${l.n} ${ss(g.y||seasonNow())}`+(l.nfl?' · '+(/american/i.test(g.n)?'AFC':/national/i.test(g.n)?'NFC':g.n):'');
+const KO={'league-phase':'Ligaphase','knockout-round-playoffs':'K.-o.-Playoffs','round-of-16':'Achtelfinale','rd-of-16':'Achtelfinale','quarterfinals':'Viertelfinale','semifinals':'Halbfinale','final':'Finale'};
+function roundOf(l,ev){
+  const w=ev.week?.number,se=ev.season||{},note=(ev.competitions?.[0]?.notes||[]).map(n=>n.headline||'').join(' ');
+  if(l.id==='cl')return KO[se.slug]||(/qualif|preliminary|playoff-round/.test(se.slug||'')?'Qualifikation':null);
+  if(!l.nfl)return null;
+  if(se.type===3)return/super bowl/i.test(note)?'Super Bowl':/pro bowl/i.test(note)?'Pro Bowl':[,'Wild Card Round','Divisional Round','Conference Championships','Super Bowl','Super Bowl'][w]||'Playoffs';
+  return w?(se.type===1?'Preseason, Woche ':'Woche ')+w:null;
+}
+// ESPN kennt keine Bundesliga-Spieltage. OpenLigaDB schon: Jede Paarung gibt es pro Saison genau einmal, darum reichen die Namen.
+async function matchdays(l,c){
+  if(!/^bl[12]$/.test(l.id))return[];
+  const y=seasonNow();if(c.md?.y===y&&Date.now()-c.md.at<7*24*H)return c.md.g;
+  try{const{data}=await getJSON(`https://api.openligadb.de/getmatchdata/${l.id}/${y}`);
+    const g=data.map(m=>[m.team1?.teamName||'',m.team2?.teamName||'',+m.group?.groupOrderID||0]).filter(m=>m[0]&&m[1]&&m[2]);
+    if(g.length)c.md={y,at:Date.now(),g}}catch{}
+  return c.md?.y===y?c.md.g:[];
+}
+function addMatchday(f,g){
+  const c=g.map(([h,a,n])=>({n,h:sim(de(f.h),de(h)),a:sim(de(f.a),de(a))})).filter(x=>x.h>.5&&x.a>.5).sort((x,y)=>y.h+y.a-x.h-x.a);
+  f.rd=c.length&&(c.length===1||c[0].h+c[0].a>c[1].h+c[1].a)?c[0].n+'. Spieltag':null;
+}
 // ESPN nimmt Monate (JJJJMM), aber keine Datumsbereiche an. Zweite Adresse als Reserve.
 const months=(a,b)=>{const r=[],d=new Date(a);d.setUTCDate(1);d.setUTCHours(0,0,0,0);for(;d<=b;d.setUTCMonth(d.getUTCMonth()+1))r.push(d.toISOString().slice(0,7).replace('-',''));return r};
 async function espn(path){try{return(await getJSON('https://site.web.api.espn.com/apis/'+path)).data}catch{return(await getJSON('https://site.api.espn.com/apis/'+path)).data}}
 async function fetchFixtures(l,from,to){
   const parts=await Promise.all(months(from,to).map(m=>espn(`site/v2/sports/${l.e}/scoreboard?dates=${m}`)));
   return[...new Map(parts.flatMap(p=>p.events||[]).map(e=>[e.id,e])).values()].map(ev=>{const c=ev.competitions?.[0]||{},g=s=>(c.competitors||[]).find(x=>x.homeAway===s)||{},st=(ev.status||c.status||{}).type||{};
-    return{id:String(ev.id),t:Date.parse(ev.date),h:g('home').team?.displayName||'?',a:g('away').team?.displayName||'?',hs:+g('home').score,as:+g('away').score,st:st.name||'',state:st.state||'pre',done:!!st.completed,tbd:c.timeValid===false}})
+    return{id:String(ev.id),rd:roundOf(l,ev),t:Date.parse(ev.date),h:g('home').team?.displayName||'?',a:g('away').team?.displayName||'?',hs:+g('home').score,as:+g('away').score,st:st.name||'',state:st.state||'pre',done:!!st.completed,tbd:c.timeValid===false}})
     .filter(f=>f.h!=='?'&&f.a!=='?'&&f.t>=from&&f.t<=to).sort((a,b)=>a.t-b.t);
 }
 async function fetchTable(l){
   const data=await espn(`v2/sports/${l.e}/standings`);
-  return(data.children||[data]).filter(c=>c.standings).map(c=>({n:c.name||'',rows:(c.standings.entries||[]).map(e=>{
+  return(data.children||[data]).filter(c=>c.standings).map(c=>({n:c.name||'',y:+c.standings.season||0,rows:(c.standings.entries||[]).map(e=>{
     const s=n=>+(e.stats||[]).find(x=>x.name===n)?.value||0;
     return{n:e.team?.displayName||'',w:s('wins'),d:s('ties'),l:s('losses'),diff:s('pointDifferential'),p:s('points'),pct:s('winPercent'),r:s('rank')||s('playoffSeed')}})
     .sort((a,b)=>l.nfl?b.pct-a.pct||a.r-b.r:a.r-b.r)}));
@@ -109,8 +135,8 @@ async function refresh(force){
   const l=L(lg),c=cache[l.id]??={};
   if(busy||(!force&&c.at&&Date.now()-c.at<10*6e4))return;
   busy=true;render();
-  const[f,t]=await Promise.allSettled([fetchFixtures(l,Date.now()-8*24*H,Date.now()+21*24*H),fetchTable(l)]);
-  if(f.status==='fulfilled')c.fix=f.value;if(t.status==='fulfilled')c.tab=t.value;
+  const[f,t,md]=await Promise.allSettled([fetchFixtures(l,Date.now()-8*24*H,Date.now()+21*24*H),fetchTable(l),matchdays(l,c)]);
+  if(f.status==='fulfilled'){c.fix=f.value;if(md.value?.length)c.fix.forEach(x=>addMatchday(x,md.value))}if(t.status==='fulfilled')c.tab=t.value;
   c.err=f.status!=='fulfilled'||t.status!=='fulfilled';if(!c.err)c.at=Date.now();const e=[f,t].find(x=>x.status!=='fulfilled')?.reason;c.why=e?(e.status?'HTTP '+e.status:e.name==='AbortError'?'Zeitüberschreitung':'Verbindung blockiert oder offline'):'';
   save('cache',cache);busy=false;await settle();render();
 }
@@ -159,8 +185,8 @@ function demoMarkets(f,l){ // berechnete Quoten aus Tabellenstärke, mit 6 % Mar
 }
 function games(id){
   const l=L(id),c=cache[id]||{},now=Date.now();
-  if(key)return(c.odds||[]).map(e=>({id:e.id,t:Date.parse(e.commence_time),h:e.home_team,a:e.away_team,l:id,m:realMarkets(e,l)})).filter(g=>g.t>now&&g.m.length).sort((a,b)=>a.t-b.t);
-  return(c.fix||[]).filter(f=>f.t>now&&f.state==='pre'&&!/POSTPONED|CANCEL/.test(f.st)).map(f=>({id:f.id,t:f.t,h:f.h,a:f.a,tbd:f.tbd,l:id,m:demoMarkets(f,l)}));
+  if(key)return(c.odds||[]).map(e=>({id:e.id,t:Date.parse(e.commence_time),h:e.home_team,a:e.away_team,l:id,m:realMarkets(e,l)})).map(g=>({...g,rd:findFix(g,c.fix||[])?.rd||null})).filter(g=>g.t>now&&g.m.length).sort((a,b)=>a.t-b.t);
+  return(c.fix||[]).filter(f=>f.t>now&&f.state==='pre'&&!/POSTPONED|CANCEL/.test(f.st)).map(f=>({id:f.id,t:f.t,h:f.h,a:f.a,tbd:f.tbd,rd:f.rd,l:id,m:demoMarkets(f,l)}));
 }
 function syncSlip(){ // Quoten im Wettschein nachziehen, weggefallene Tipps entfernen
   sel=sel.map(s=>{const g=games(s.l).find(g=>g.id===s.id),o=g?.m.flatMap(m=>m.o).find(o=>o.k===s.k);return o?{...s,...o}:null}).filter(Boolean);
@@ -204,7 +230,7 @@ async function settle(manual){
 /* ---------- Ansicht ---------- */
 const day=t=>new Date(t).toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'2-digit'}),clock=t=>new Date(t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),stamp=t=>new Date(t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 const chips=()=>`<div class="row scroll">${LEAGUES.map(l=>`<button class="chip ${l.id===lg?'on':''}" data-a="lg" data-v="${l.id}">${l.n}</button>`).join('')}</div>`;
-const byDay=(a,fn)=>{let d='';return a.map(x=>{const n=day(x.t);return(n!==d?`<h3 class="day">${d=n}</h3>`:'')+fn(x)}).join('')};
+const byDay=(a,fn)=>{let d='',q='';return a.map(x=>{const n=day(x.t);let rd='';if(x.rd&&x.rd!==q){rd=`<h2 class="rd">${esc(q=x.rd)}</h2>`;d=''}return rd+(n!==d?`<h3 class="day">${d=n}</h3>`:'')+fn(x)}).join('')};
 function vGames(){
   const c=cache[lg]||{};let h=chips()+`<div class="row" style="margin-bottom:10px"><button class="chip ${view==='odds'?'on':''}" data-a="view" data-v="odds">Quoten</button><button class="chip ${view==='plan'?'on':''}" data-a="view" data-v="plan">Spielplan</button></div>`;
   if(view==='plan'){h+=c.err?'<div class="note">Spieldaten konnten nicht vollständig aktualisiert werden.</div>':'';
@@ -216,13 +242,13 @@ function vGames(){
 }
 function vTable(){
   const l=L(lg),t=cache[lg]?.tab;if(!t?.length)return chips()+`<div class="card">${busy?'Lade Tabelle …':'Tabelle nicht verfügbar. <button data-a="reload">Erneut versuchen</button>'}</div>`;
-  return chips()+t.map(g=>`<div class="card"><h2>${esc(g.n)}</h2><table><tr><th>#</th><th>Team</th>${l.nfl?'<th>S</th><th>N</th><th>U</th><th>Diff</th>':'<th>Sp</th><th>Diff</th><th>Pkt</th>'}</tr>${g.rows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(de(r.n))}</td>${l.nfl?`<td>${r.w}</td><td>${r.l}</td><td>${r.d}</td><td>${r.diff}</td>`:`<td>${r.w+r.d+r.l}</td><td>${r.diff}</td><td><b>${r.p}</b></td>`}</tr>`).join('')}</table></div>`).join('');
+  return chips()+t.map(g=>`<div class="card"><h2>${esc(title(l,g))}</h2><table><tr><th>#</th><th>Team</th>${l.nfl?'<th>S</th><th>N</th><th>U</th><th>Diff</th>':'<th>Sp</th><th>Diff</th><th>Pkt</th>'}</tr>${g.rows.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(de(r.n))}</td>${l.nfl?`<td>${r.w}</td><td>${r.l}</td><td>${r.d}</td><td>${r.diff}</td>`:`<td>${r.w+r.d+r.l}</td><td>${r.diff}</td><td><b>${r.p}</b></td>`}</tr>`).join('')}</table></div>`).join('');
 }
 const RES={open:'Offen',won:'Gewonnen',lost:'Verloren',void:'Storniert'};
 function vBets(){
   const list=bets.filter(b=>filter==='open'?b.res==='open':b.res!=='open');
   return`<div class="row" style="margin-bottom:12px"><button class="chip ${filter==='open'?'on':''}" data-a="filter" data-v="open">Offen</button><button class="chip ${filter!=='open'?'on':''}" data-a="filter" data-v="done">Ausgewertet</button><button class="chip" data-a="settle" style="margin-left:auto">Auswerten</button></div>`+
-  (list.map(b=>`<div class="card"><div class="row sp"><b>${b.legs.length>1?`Kombi mit ${b.legs.length} Tipps`:'Einzelwette'}</b><b class="${b.res}">${RES[b.res]}</b></div><div class="mu">${stamp(b.at)}</div>${b.legs.map((l,i)=>`<div class="leg"><div class="mu">${esc(de(l.h))} – ${esc(de(l.a))}${l.score?` · <b>${esc(l.score)}</b>`:` · ${stamp(l.t)}`}</div><div class="row sp"><span>${esc(l.mt)}: ${esc(l.lab)}</span><b class="${l.res}">${dec(l.q)}</b></div>${l.res==='open'&&b.res==='open'&&l.t<Date.now()-3*H?`<div class="mu" style="margin-top:6px">Kein Ergebnis gefunden? Selbst eintragen:</div><div class="odds">${[['won','Gewonnen'],['lost','Verloren'],['void','Storno']].map(([v,n])=>`<button data-a="man" data-b="${b.id}" data-i="${i}" data-v="${v}">${n}</button>`).join('')}</div>`:''}</div>`).join('')}<div class="leg row sp"><span>Einsatz ${eur(b.stake)}${b.fee?`<br><span class="mu">zzgl. ${eur(b.fee)} Gebühr</span>`:''}</span><b>${b.res==='open'?'Möglich '+eur(Math.round(b.stake*b.legs.reduce((q,l)=>q*(l.res==='void'?1:l.q),1))):'Auszahlung '+eur(b.pay)}</b></div></div>`).join('')||`<div class="card" style="text-align:center">${TUFFI}${filter==='open'?'<b>Keine offenen Wetten.</b><div class="mu">Tuffi sprang am 21. Juli 1950 ohne langes Überlegen. Du darfst dir Zeit lassen.</div>':'<b>Noch keine ausgewerteten Wetten.</b><div class="mu">Sobald deine Spiele beendet sind, stehen sie hier.</div>'}</div>`);
+  (list.map(b=>`<div class="card"><div class="row sp"><b>${b.legs.length>1?`Kombi mit ${b.legs.length} Tipps`:'Einzelwette'}</b><b class="${b.res}">${RES[b.res]}</b></div><div class="mu">${stamp(b.at)}</div>${b.legs.map((l,i)=>`<div class="leg"><div class="mu">${esc(de(l.h))} – ${esc(de(l.a))}${l.score?` · <b>${esc(l.score)}</b>`:` · ${stamp(l.t)}`}${l.rd?`<br>${esc(L(l.l).n)}, ${esc(l.rd)}`:''}</div><div class="row sp"><span>${esc(l.mt)}: ${esc(l.lab)}</span><b class="${l.res}">${dec(l.q)}</b></div>${l.res==='open'&&b.res==='open'&&l.t<Date.now()-3*H?`<div class="mu" style="margin-top:6px">Kein Ergebnis gefunden? Selbst eintragen:</div><div class="odds">${[['won','Gewonnen'],['lost','Verloren'],['void','Storno']].map(([v,n])=>`<button data-a="man" data-b="${b.id}" data-i="${i}" data-v="${v}">${n}</button>`).join('')}</div>`:''}</div>`).join('')}<div class="leg row sp"><span>Einsatz ${eur(b.stake)}${b.fee?`<br><span class="mu">zzgl. ${eur(b.fee)} Gebühr</span>`:''}</span><b>${b.res==='open'?'Möglich '+eur(Math.round(b.stake*b.legs.reduce((q,l)=>q*(l.res==='void'?1:l.q),1))):'Auszahlung '+eur(b.pay)}</b></div></div>`).join('')||`<div class="card" style="text-align:center">${TUFFI}${filter==='open'?'<b>Keine offenen Wetten.</b><div class="mu">Tuffi sprang am 21. Juli 1950 ohne langes Überlegen. Du darfst dir Zeit lassen.</div>':'<b>Noch keine ausgewerteten Wetten.</b><div class="mu">Sobald deine Spiele beendet sind, stehen sie hier.</div>'}</div>`);
 }
 function vAcc(){
   const d=bets.filter(b=>b.res!=='open'),st=d.reduce((s,b)=>s+b.stake+b.fee,0),pl=d.reduce((s,b)=>s+b.pay,0)-st,w=d.filter(b=>b.res==='won').length,n=d.filter(b=>b.res!=='void').length,dis=acc.on?'disabled':'';
@@ -276,7 +302,7 @@ const A={
   tab(d){tab=d.v;scrollTo(0,0);render();if(tab==='games'||tab==='table')refresh();if(tab==='bets')settle().then(render)},
   lg(d){if(lg!==d.v)einfahrt();lg=d.v;render();refresh()},view(d){view=d.v;render()},filter(d){filter=d.v;render()},reload(){refresh(true)},odds:loadOdds,
   pick(d){const g=games(lg).find(x=>x.id===d.g),o=g?.m.flatMap(m=>m.o).find(o=>o.k===d.v);if(!o)return render();
-    const had=sel.some(s=>s.id===g.id&&s.k===o.k);sel=sel.filter(s=>s.id!==g.id);if(!had)sel.push({id:g.id,t:g.t,h:g.h,a:g.a,l:g.l,...o});render()},
+    const had=sel.some(s=>s.id===g.id&&s.k===o.k);sel=sel.filter(s=>s.id!==g.id);if(!had)sel.push({id:g.id,rd:g.rd||null,t:g.t,h:g.h,a:g.a,l:g.l,...o});render()},
   rm(d){sel.splice(+d.v,1);render();slip()},close(){$('#slip').close()},place,
   settle(){settle(true).then(render)},
   man(d){const b=bets.find(b=>b.id===d.b);if(!b||b.res!=='open')return;b.legs[+d.i].res=d.v;finish(b);persist();render()},
