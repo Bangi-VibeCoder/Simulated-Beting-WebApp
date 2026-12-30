@@ -50,7 +50,7 @@ const LEAGUES=[
  {id:'epl',n:'Premier League',o:'soccer_epl',e:'soccer/eng.1'},
  {id:'nfl',n:'NFL',o:'americanfootball_nfl',e:'football/nfl',nfl:true}];
 const BOOKS={best:'Beste Quote',tipico_de:'Tipico',bwin_de:'bwin',betano_de:'Betano',interwetten_de:'Interwetten',winamax_de:'Winamax',merkurbets_de:'Merkur Bets'};
-const VERSION=4,H=36e5,$=s=>document.querySelector(s);
+const VERSION=5,H=36e5,$=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const eur=c=>(c/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
 // Deutsche Vereinsnamen, nur für Anzeige und Ergebnis-Abgleich. Gespeichert bleibt der Originalname der Datenquelle.
@@ -68,9 +68,10 @@ const dec=(n,d=2)=>Number(n).toLocaleString('de-DE',{minimumFractionDigits:d,max
 const num=s=>{s=String(s).trim().replace(/[€\s]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');return /^\d+(\.\d+)?$/.test(s)?+s:NaN};
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('tt.'+k))??d}catch{return d}};
 const save=(k,v)=>{try{localStorage.setItem('tt.'+k,JSON.stringify(v));return true}catch{toast('Speichern fehlgeschlagen. Bitte ein Backup exportieren.');return false}};
-let acc=Object.assign({bal:100000,on:false,fee:0,book:'best'},load('acc',{})),bets=load('bets',[]),cache=load('cache',{}),key=load('key',''),quota=load('quota',null);
+let acc=Object.assign({bal:100000,on:false,fee:0,book:'best'},load('acc',{})),bets=load('bets',[]),cache=load('cache',{}),key=load('key',''),quota=load('quota',null),slots=load('slots',[]);
 let tab='games',view='odds',lg='bl1',sel=[],stake='10',busy=false,filter='open';
 const L=id=>LEAGUES.find(l=>l.id===id);
+const START=100000,copy=x=>JSON.parse(JSON.stringify(x));
 const persist=()=>save('acc',acc)&&save('bets',bets);
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,4000)}
 
@@ -223,6 +224,10 @@ function vAcc(){
   <div class="odds">${[100,500,1000,5000].map(v=>`<button data-a="set" data-v="${v}" ${dis}>${v.toLocaleString('de-DE')} €</button>`).join('')}</div>
   <label for="ff">Wettgebühr in % vom Einsatz (0 = keine)</label><input id="ff" inputmode="decimal" value="${dec(acc.fee,1)}" ${dis}></div>
   <div class="card"><h2>Bilanz</h2><div class="grid"><div class="mu">Gewinn/Verlust<b class="${pl<0?'lost':'won'}">${eur(pl)}</b></div><div class="mu">Rendite<b>${st?dec(pl/st*100,1)+' %':'–'}</b></div><div class="mu">Trefferquote<b>${n?dec(w/n*100,0)+' %':'–'}</b></div><div class="mu">Offene Einsätze<b>${eur(bets.filter(b=>b.res==='open').reduce((s,b)=>s+b.stake,0))}</b></div></div></div>
+  <div class="card"><h2>Spielstände</h2><div class="mu">Kontostand, Gebühr und alle Wetten als benannten Stand sichern und später weiterspielen.${acc.on?' Laden und Zurücksetzen geht nur ausgeloggt.':''}</div>
+  <label for="sn">Name</label><div class="row"><input id="sn" maxlength="30" placeholder="z. B. Nur NFL" autocomplete="off"><button class="pri" style="flex:none" data-a="slotSave">Speichern</button></div>
+  ${slots.map(x=>`<div class="leg" style="margin-top:10px"><b style="overflow-wrap:anywhere">${esc(x.name)}</b><div class="mu">${eur(x.acc.bal)} · ${x.bets.length===1?'1 Wette':x.bets.length+' Wetten'} · ${stamp(x.at)}</div><div class="row" style="margin-top:6px"><button data-a="slotLoad" data-v="${x.id}" ${dis}>Laden</button><button data-a="slotDel" data-v="${x.id}">Löschen</button></div></div>`).join('')}
+  <div class="leg" style="margin-top:12px"><button data-a="reset" class="lost" style="width:100%" ${dis}>Neu anfangen mit ${eur(START)}</button></div></div>
   <div class="card"><h2>Echte Quoten</h2><div class="mu">Kostenlosen Key bei <a href="https://the-odds-api.com" target="_blank" rel="noopener">the-odds-api.com</a> holen und hier einfügen. Er bleibt auf diesem Gerät und ist nicht im Backup enthalten.</div>
   <label for="fk">API-Key</label><input id="fk" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(key)}"><label for="fo">Anbieter</label><select id="fo">${Object.entries(BOOKS).map(([k,n])=>`<option value="${k}" ${acc.book===k?'selected':''}>${n}</option>`).join('')}</select></div>
   <div class="card"><h2>Backup</h2><div class="row"><button data-a="exp">Exportieren</button><button data-a="imp">Importieren</button><input id="fi" type="file" accept=".json,application/json" hidden></div></div>
@@ -257,7 +262,9 @@ function place(){
   acc.bal-=c.s+c.fee;bets.unshift({id:'b'+Date.now()+Math.floor(Math.random()*1e4),at:Date.now(),stake:c.s,fee:c.fee,res:'open',pay:0,legs:sel.map(s=>({...s,res:'open'}))});
   persist();sel=[];$('#slip').close();tab='bets';filter='open';render();scrollTo(0,0);toast('Wette platziert');
 }
-function validBackup(d){return d&&d.app==='trockentipp'&&Number.isFinite(d.acc?.bal)&&d.acc.bal>=0&&Number.isFinite(d.acc.fee)&&d.acc.fee>=0&&Array.isArray(d.bets)&&d.bets.every(b=>/^b\d+$/.test(b.id)&&RES[b.res]&&[b.stake,b.fee,b.pay,b.at].every(Number.isFinite)&&Array.isArray(b.legs)&&b.legs.length&&b.legs.every(l=>L(l.l)&&RES[l.res]&&Number.isFinite(l.q)&&Number.isFinite(l.t)&&typeof l.h==='string'&&typeof l.a==='string'))}
+const validSlot=x=>x&&/^s\d+$/.test(x.id)&&typeof x.name==='string'&&x.name.length<=30&&Number.isFinite(x.at)&&validBackup({app:'trockentipp',acc:x.acc,bets:x.bets});
+function restore(a,b){acc={bal:Math.round(a.bal),on:false,fee:Math.min(50,a.fee),book:BOOKS[a.book]?a.book:'best'};bets=copy(b);sel=[];return persist()}
+function validBackup(d){return d&&d.app==='trockentipp'&&(d.slots===undefined||Array.isArray(d.slots)&&d.slots.every(validSlot))&&Number.isFinite(d.acc?.bal)&&d.acc.bal>=0&&Number.isFinite(d.acc.fee)&&d.acc.fee>=0&&Array.isArray(d.bets)&&d.bets.every(b=>/^b\d+$/.test(b.id)&&RES[b.res]&&[b.stake,b.fee,b.pay,b.at].every(Number.isFinite)&&Array.isArray(b.legs)&&b.legs.length&&b.legs.every(l=>L(l.l)&&RES[l.res]&&Number.isFinite(l.q)&&Number.isFinite(l.t)&&typeof l.h==='string'&&typeof l.a==='string'))}
 const A={
   tab(d){tab=d.v;scrollTo(0,0);render();if(tab==='games'||tab==='table')refresh();if(tab==='bets')settle().then(render)},
   lg(d){lg=d.v;render();refresh()},view(d){view=d.v;render()},filter(d){filter=d.v;render()},reload(){refresh(true)},odds:loadOdds,
@@ -267,12 +274,23 @@ const A={
   settle(){settle(true).then(render)},
   man(d){const b=bets.find(b=>b.id===d.b);if(!b||b.res!=='open')return;b.legs[+d.i].res=d.v;finish(b);persist();render()},
   set(d){if(!acc.on){commit();acc.bal=d.v*100;persist();render()}},
-  async exp(){const f=new File([JSON.stringify({app:'trockentipp',v:1,acc:{...acc},bets})],'trockentipp-backup.json',{type:'application/json'});
+  slotSave(){
+    const name=$('#sn').value.trim();if(!name)return toast('Bitte zuerst einen Namen eingeben.');
+    const old=slots.find(x=>x.name.toLowerCase()===name.toLowerCase());if(old&&!confirm(`„${old.name}“ mit dem aktuellen Stand überschreiben?`))return;
+    const next=[{id:'s'+Date.now(),name,at:Date.now(),acc:{bal:acc.bal,fee:acc.fee,book:acc.book},bets:copy(bets)},...slots.filter(x=>x!==old)];
+    if(!save('slots',next))return;slots=next;render();toast(`„${name}“ gespeichert`)},
+  slotLoad(d){const x=slots.find(x=>x.id===d.v);if(!x||acc.on)return;
+    if(!confirm(`„${x.name}“ laden? Der aktuelle Stand geht verloren, wenn du ihn nicht vorher speicherst.`))return;
+    if(!restore(x.acc,x.bets))return;render();toast(`„${x.name}“ geladen`);settle().then(render)},
+  slotDel(d){const x=slots.find(x=>x.id===d.v);if(!x||!confirm(`Spielstand „${x.name}“ endgültig löschen?`))return;slots=slots.filter(y=>y!==x);save('slots',slots);render()},
+  reset(){if(acc.on||!confirm('Kontostand und alle aktuellen Wetten zurücksetzen? Gespeicherte Spielstände bleiben erhalten.'))return;
+    restore({bal:START,fee:acc.fee,book:acc.book},[]);render();toast('Neu gestartet mit '+eur(START))},
+  async exp(){const f=new File([JSON.stringify({app:'trockentipp',v:1,acc:{...acc},bets,slots})],'trockentipp-backup.json',{type:'application/json'});
     try{if(navigator.canShare?.({files:[f]}))return await navigator.share({files:[f]})}catch(e){if(e.name==='AbortError')return}
     const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)},
   imp(){$('#fi').click()}
 };
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;if($('#main').contains(document.activeElement)&&document.activeElement.tagName==='INPUT')document.activeElement.blur();A[b.dataset.a](b.dataset)});
 $('#login').onclick=()=>setLogin(!acc.on);$('#bar').onclick=slip;
 document.addEventListener('input',e=>{if(e.target.id==='fs'){stake=e.target.value;sums()}});
 document.addEventListener('change',async e=>{const t=e.target;
@@ -281,8 +299,8 @@ document.addEventListener('change',async e=>{const t=e.target;
   if(t.id==='fo'){acc.book=t.value;persist();syncSlip()}
   if(t.id==='fi'&&t.files[0]){let d;try{d=JSON.parse(await t.files[0].text())}catch{}t.value='';
     if(!validBackup(d))return toast('Datei ist kein gültiges Trockentipp-Backup.');
-    if(!confirm('Aktuellen Kontostand und alle Wetten durch das Backup ersetzen?'))return;
-    acc={bal:Math.round(d.acc.bal),on:!!d.acc.on,fee:Math.min(50,d.acc.fee),book:BOOKS[d.acc.book]?d.acc.book:'best'};bets=d.bets;persist();sel=[];render();toast('Backup importiert')}
+    if(!confirm('Aktuellen Kontostand und alle Wetten durch das Backup ersetzen? Enthält es Spielstände, ersetzt es auch diese.'))return;
+    acc={bal:Math.round(d.acc.bal),on:!!d.acc.on,fee:Math.min(50,d.acc.fee),book:BOOKS[d.acc.book]?d.acc.book:'best'};bets=d.bets;if(d.slots){slots=d.slots;save('slots',slots)}persist();sel=[];render();toast('Backup importiert')}
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 render();refresh();
