@@ -1,5 +1,5 @@
 // Offline-Motor: App-Dateien aus dem Netz, ohne Netz aus dem Cache. API-Daten speichert die App selbst.
-const CACHE='trockentipp-v1',SHELL=['./','index.html','manifest.json','icon.png'];
+const CACHE='trockentipp-v2',SHELL=['./','index.html','manifest.json','icon.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('trockentipp-')&&x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{

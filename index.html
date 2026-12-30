@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Trockentipp</title>
 <meta name="theme-color" content="#10151f"><meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Trockentipp">
+<meta name="apple-mobile-web-app-title" content="Trockentipp">
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
 <style>
 :root{--bg:#10151f;--s1:#1a2230;--s2:#263145;--tx:#f1f4f9;--mu:#a3afc2;--ac:#ffc145;--on:#1d1500;--ok:#5fd6a0;--no:#ff8a80;color-scheme:dark}
@@ -70,15 +70,17 @@ async function getJSON(url){
     if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;throw e}
     return{data:await r.json(),head:r.headers}}finally{clearTimeout(t)}
 }
-const ymd=t=>new Date(t).toISOString().slice(0,10).replace(/-/g,'');
+// ESPN nimmt Monate (JJJJMM), aber keine Datumsbereiche an. Zweite Adresse als Reserve.
+const months=(a,b)=>{const r=[],d=new Date(a);d.setUTCDate(1);d.setUTCHours(0,0,0,0);for(;d<=b;d.setUTCMonth(d.getUTCMonth()+1))r.push(d.toISOString().slice(0,7).replace('-',''));return r};
+async function espn(path){try{return(await getJSON('https://site.web.api.espn.com/apis/'+path)).data}catch{return(await getJSON('https://site.api.espn.com/apis/'+path)).data}}
 async function fetchFixtures(l,from,to){
-  const{data}=await getJSON(`https://site.api.espn.com/apis/site/v2/sports/${l.e}/scoreboard?limit=300&dates=${ymd(from)}-${ymd(to)}`);
-  return(data.events||[]).map(ev=>{const c=ev.competitions?.[0]||{},g=s=>(c.competitors||[]).find(x=>x.homeAway===s)||{},st=(ev.status||c.status||{}).type||{};
-    return{id:String(ev.id),t:Date.parse(ev.date),h:g('home').team?.displayName||'?',a:g('away').team?.displayName||'?',hs:+g('home').score,as:+g('away').score,st:st.name||'',state:st.state||'pre',done:!!st.completed}})
-    .filter(f=>f.h!=='?'&&f.a!=='?'&&f.t).sort((a,b)=>a.t-b.t);
+  const parts=await Promise.all(months(from,to).map(m=>espn(`site/v2/sports/${l.e}/scoreboard?dates=${m}`)));
+  return[...new Map(parts.flatMap(p=>p.events||[]).map(e=>[e.id,e])).values()].map(ev=>{const c=ev.competitions?.[0]||{},g=s=>(c.competitors||[]).find(x=>x.homeAway===s)||{},st=(ev.status||c.status||{}).type||{};
+    return{id:String(ev.id),t:Date.parse(ev.date),h:g('home').team?.displayName||'?',a:g('away').team?.displayName||'?',hs:+g('home').score,as:+g('away').score,st:st.name||'',state:st.state||'pre',done:!!st.completed,tbd:c.timeValid===false}})
+    .filter(f=>f.h!=='?'&&f.a!=='?'&&f.t>=from&&f.t<=to).sort((a,b)=>a.t-b.t);
 }
 async function fetchTable(l){
-  const{data}=await getJSON(`https://site.api.espn.com/apis/v2/sports/${l.e}/standings`);
+  const data=await espn(`v2/sports/${l.e}/standings`);
   return(data.children||[data]).filter(c=>c.standings).map(c=>({n:c.name||'',rows:(c.standings.entries||[]).map(e=>{
     const s=n=>+(e.stats||[]).find(x=>x.name===n)?.value||0;
     return{n:e.team?.displayName||'',w:s('wins'),d:s('ties'),l:s('losses'),diff:s('pointDifferential'),p:s('points'),pct:s('winPercent'),r:s('rank')||s('playoffSeed')}})
@@ -90,7 +92,7 @@ async function refresh(force){
   busy=true;render();
   const[f,t]=await Promise.allSettled([fetchFixtures(l,Date.now()-8*24*H,Date.now()+21*24*H),fetchTable(l)]);
   if(f.status==='fulfilled')c.fix=f.value;if(t.status==='fulfilled')c.tab=t.value;
-  c.err=f.status!=='fulfilled'||t.status!=='fulfilled';if(!c.err)c.at=Date.now();
+  c.err=f.status!=='fulfilled'||t.status!=='fulfilled';if(!c.err)c.at=Date.now();const e=[f,t].find(x=>x.status!=='fulfilled')?.reason;c.why=e?(e.status?'HTTP '+e.status:e.name==='AbortError'?'Zeitüberschreitung':'Verbindung blockiert oder offline'):'';
   save('cache',cache);busy=false;await settle();render();
 }
 async function loadOdds(){
@@ -139,7 +141,7 @@ function demoMarkets(f,l){ // berechnete Quoten aus Tabellenstärke, mit 6 % Mar
 function games(id){
   const l=L(id),c=cache[id]||{},now=Date.now();
   if(key)return(c.odds||[]).map(e=>({id:e.id,t:Date.parse(e.commence_time),h:e.home_team,a:e.away_team,l:id,m:realMarkets(e,l)})).filter(g=>g.t>now&&g.m.length).sort((a,b)=>a.t-b.t);
-  return(c.fix||[]).filter(f=>f.t>now&&f.state==='pre'&&!/POSTPONED|CANCEL/.test(f.st)).map(f=>({id:f.id,t:f.t,h:f.h,a:f.a,l:id,m:demoMarkets(f,l)}));
+  return(c.fix||[]).filter(f=>f.t>now&&f.state==='pre'&&!/POSTPONED|CANCEL/.test(f.st)).map(f=>({id:f.id,t:f.t,h:f.h,a:f.a,tbd:f.tbd,l:id,m:demoMarkets(f,l)}));
 }
 function syncSlip(){ // Quoten im Wettschein nachziehen, weggefallene Tipps entfernen
   sel=sel.map(s=>{const g=games(s.l).find(g=>g.id===s.id),o=g?.m.flatMap(m=>m.o).find(o=>o.k===s.k);return o?{...s,...o}:null}).filter(Boolean);
@@ -187,11 +189,11 @@ const byDay=(a,fn)=>{let d='';return a.map(x=>{const n=day(x.t);return(n!==d?`<h
 function vGames(){
   const c=cache[lg]||{};let h=chips()+`<div class="row" style="margin-bottom:10px"><button class="chip ${view==='odds'?'on':''}" data-a="view" data-v="odds">Quoten</button><button class="chip ${view==='plan'?'on':''}" data-a="view" data-v="plan">Spielplan</button></div>`;
   if(view==='plan'){h+=c.err?'<div class="note">Spieldaten konnten nicht vollständig aktualisiert werden.</div>':'';
-    return h+(c.fix?.length?byDay(c.fix,f=>`<div class="card row sp"><div><div>${esc(f.h)}</div><div>${esc(f.a)}</div></div><div style="text-align:right">${f.state==='pre'?clock(f.t):`<b>${f.hs}<br>${f.as}</b>`}<div class="mu">${/POSTPONED/.test(f.st)?'verlegt':f.state==='in'?'läuft':f.done?'beendet':''}</div></div></div>`):`<div class="card">${busy?'Lade Spielplan …':'Keine Spiele im Zeitraum.'}</div>`)}
+    return h+(c.fix?.length?byDay(c.fix,f=>`<div class="card row sp"><div><div>${esc(f.h)}</div><div>${esc(f.a)}</div></div><div style="text-align:right">${f.state==='pre'?(f.tbd?'offen':clock(f.t)):`<b>${f.hs}<br>${f.as}</b>`}<div class="mu">${/POSTPONED/.test(f.st)?'verlegt':f.state==='in'?'läuft':f.done?'beendet':''}</div></div></div>`):`<div class="card">${busy?'Lade Spielplan …':'Keine Spiele im Zeitraum.'}</div>`)}
   h+=key?`<div class="row sp" style="margin-bottom:10px"><span class="mu">${c.oat?'Quoten von '+stamp(c.oat):'Noch keine Quoten geladen'}${quota!==null?`<br>${quota} Credits übrig`:''}</span><button class="pri" data-a="odds" ${busy?'disabled':''}>${busy?'Lädt …':`Quoten laden (${L(lg).nfl?3:2} Credits)`}</button></div>`
    :'<div class="note"><b>Demo-Quoten:</b> aus der Tabelle berechnet, nicht von Anbietern. Echte Quoten schaltest du unter „Konto“ mit einem API-Key frei.</div>';
-  const g=games(lg);if(!g.length)return h+`<div class="card">${busy?'Lade Spiele …':key?'Lade die Quoten für diese Liga.':c.err?'Spieldaten nicht erreichbar. <button data-a="reload">Erneut versuchen</button>':'In den nächsten drei Wochen steht kein Spiel an.'}</div>`;
-  return h+byDay(g,x=>`<div class="card"><div class="mu">${clock(x.t)} Uhr</div><div class="teams">${esc(x.h)} – ${esc(x.a)}</div>${x.m.map(m=>`<div class="mk"><div class="mu">${m.title}</div><div class="odds">${m.o.map(o=>`<button data-a="pick" data-g="${esc(x.id)}" data-v="${o.k}" class="${sel.some(s=>s.id===x.id&&s.k===o.k)?'on':''}"><span>${esc(o.lab)}</span><b>${dec(o.q)}</b>${key?`<span>${esc(o.b.replace(' (DE)',''))}</span>`:''}</button>`).join('')}</div></div>`).join('')}</div>`);
+  const g=games(lg);if(!g.length)return h+`<div class="card">${busy?'Lade Spiele …':key?'Lade die Quoten für diese Liga.':c.err?'Spieldaten nicht erreichbar ('+esc(c.why||'')+'). <button data-a="reload" style="margin-top:8px">Erneut versuchen</button>':'In den nächsten drei Wochen steht kein Spiel an.'}</div>`;
+  return h+byDay(g,x=>`<div class="card"><div class="mu">${x.tbd?'Uhrzeit offen':clock(x.t)+' Uhr'}</div><div class="teams">${esc(x.h)} – ${esc(x.a)}</div>${x.m.map(m=>`<div class="mk"><div class="mu">${m.title}</div><div class="odds">${m.o.map(o=>`<button data-a="pick" data-g="${esc(x.id)}" data-v="${o.k}" class="${sel.some(s=>s.id===x.id&&s.k===o.k)?'on':''}"><span>${esc(o.lab)}</span><b>${dec(o.q)}</b>${key?`<span>${esc(o.b.replace(' (DE)',''))}</span>`:''}</button>`).join('')}</div></div>`).join('')}</div>`);
 }
 function vTable(){
   const l=L(lg),t=cache[lg]?.tab;if(!t?.length)return chips()+`<div class="card">${busy?'Lade Tabelle …':'Tabelle nicht verfügbar. <button data-a="reload">Erneut versuchen</button>'}</div>`;
