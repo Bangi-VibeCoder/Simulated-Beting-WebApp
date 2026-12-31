@@ -34,7 +34,8 @@ table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:ta
 label{display:block;font-size:14px;color:var(--mu);margin:10px 0 4px}input,select{width:100%;background:var(--bg);border:1px solid #7b8b8f;border-radius:10px;padding:10px 12px;min-height:46px}input:disabled{opacity:.6}
 #bar{position:fixed;z-index:6;left:16px;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));max-width:608px;margin:auto;display:flex;justify-content:space-between}
 dialog{border:0;color:inherit;background:var(--s1);width:100%;max-width:640px;margin:auto auto 0;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:88dvh;overflow:auto}dialog::backdrop{background:#000a}
-.won{color:var(--ok)}.lost{color:var(--no)}.void{color:var(--mu)}.leg{border-top:1px solid var(--s2);padding:9px 0}.x{min-width:44px;background:none}
+.odds .good:not(.on){background:#1c5c41;border-color:#7fd6a5}.odds .bad:not(.on){background:#4b2427;border-color:#d0645a}.odds .sus:not(.on){border-style:dashed;border-color:var(--li)}.odds .good:not(.on) span{color:#d8f3e5}.odds .bad:not(.on) span{color:#f6cfca}.odds .fl{font-weight:700}
+details{margin-top:10px;font-size:14px}summary{cursor:pointer;color:var(--gr);padding:10px 0;min-height:44px}details p{margin:0 0 10px}.won{color:var(--ok)}.lost{color:var(--no)}.void{color:var(--mu)}.leg{border-top:1px solid var(--s2);padding:9px 0}.x{min-width:44px;background:none}
 #toast{position:fixed;z-index:9;left:16px;right:16px;top:calc(env(safe-area-inset-top) + 70px);max-width:560px;margin:auto;background:var(--tx);color:var(--bg);padding:12px 14px;border-radius:12px;font-size:15px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid b{display:block;font-size:19px;font-variant-numeric:tabular-nums}a{color:var(--gr)}
 </style></head><body>
@@ -54,7 +55,7 @@ const LEAGUES=[
  {id:'epl',n:'Premier League',o:'soccer_epl',e:'soccer/eng.1'},
  {id:'nfl',n:'NFL',o:'americanfootball_nfl',e:'football/nfl',nfl:true}];
 const BOOKS={best:'Beste Quote',tipico_de:'Tipico',bwin_de:'bwin',betano_de:'Betano',interwetten_de:'Interwetten',winamax_de:'Winamax',merkurbets_de:'Merkur Bets'};
-const VERSION=8,H=36e5,$=s=>document.querySelector(s);
+const VERSION=9,H=36e5,$=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const eur=c=>(c/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
 // Deutsche Vereinsnamen, nur für Anzeige und Ergebnis-Abgleich. Gespeichert bleibt der Originalname der Datenquelle.
@@ -144,21 +145,49 @@ async function loadOdds(){
   const l=L(lg);if(!key||busy)return;busy=true;render();
   try{
     const m=l.nfl?'h2h,spreads,totals':'h2h,totals';
-    const{data,head}=await getJSON(`https://api.the-odds-api.com/v4/sports/${l.o}/odds/?regions=de&markets=${m}&oddsFormat=decimal&apiKey=${encodeURIComponent(key)}`);
+    const url=q=>`https://api.the-odds-api.com/v4/sports/${l.o}/odds/?${q}&markets=${m}&oddsFormat=decimal&apiKey=${encodeURIComponent(key)}`;
+    // Bis zu 10 Anbieter zählen als eine Region. Lehnt die API die Liste ab, nur die deutschen laden.
+    const{data,head}=await getJSON(url('bookmakers='+[...Object.keys(BOOKS).filter(k=>k!=='best'),...REFS].join(','))).catch(e=>{if(e.status!==422)throw e;return getJSON(url('regions=de'))});
     (cache[l.id]??={}).odds=data;cache[l.id].oat=Date.now();
     const q=head.get('x-requests-remaining');if(q!==null){quota=+q;save('quota',quota)}
-    save('cache',cache);syncSlip();toast(data.length?`${data.length} Spiele mit Quoten geladen`:'Für diese Liga gibt es gerade keine Quoten.');
+    save('cache',cache);syncSlip();const good=tally(games(l.id)).good;toast(data.length?`${data.length} Spiele geladen, ${good===1?'1 Vorteil':good+' Vorteile'} gefunden`:'Für diese Liga gibt es gerade keine Quoten.');
   }catch(e){toast(e.status===401?'API-Key ungültig oder Monatskontingent verbraucht.':e.status===429?'Zu viele Anfragen. Kurz warten.':e.status===404||e.status===422?'Diese Liga liefert gerade keine Quoten.':'Quoten nicht erreichbar. Internetverbindung prüfen.')}
   busy=false;render();
 }
 
 /* ---------- Quoten ---------- */
+/* Analysemodell: Marge jedes Anbieters herausrechnen, die übrigen Anbieter mitteln und mit der angebotenen Quote vergleichen. */
+const REFS=['pinnacle','betfair_ex_eu','marathonbet','betsson'],WEIGHT={pinnacle:3},GOOD=.02,BAD=-.1,SUS=.15;
+function devig(q){ // Potenzmethode: nimmt Außenseitern mehr Marge ab als Favoriten
+  let a=.5,b=3;for(let i=0;i<40;i++){const k=(a+b)/2;q.reduce((x,o)=>x+Math.pow(1/o,k),0)>1?a=k:b=k}
+  return q.map(o=>Math.pow(1/o,(a+b)/2));
+}
+function refsFor(ev,k,names,pts){
+  return(ev.bookmakers||[]).map(b=>{const m=(b.markets||[]).find(m=>m.key===k),q=names.map((n,i)=>(m?.outcomes||[]).find(o=>o.name===n&&(pts[i]===null||o.point===pts[i]))?.price);
+    const sum=q.reduce((x,o)=>x+1/o,0);return q.every(o=>o>1)&&sum>.99&&sum<1.25?{key:b.key,p:devig(q)}:null}).filter(Boolean);
+}
+function rate(refs,i,q,book){
+  const o=refs.filter(x=>x.key!==book);if(o.length<3)return{};
+  const w=x=>WEIGHT[x.key]||1,p=o.reduce((x,y)=>x+w(y)*y.p[i],0)/o.reduce((x,y)=>x+w(y),0),ev=p*q/(1+acc.fee/100)-1;
+  return{p,ev,n:o.length,lv:ev>SUS?'sus':ev>=GOOD&&p>=.08?'good':ev<=BAD?'bad':''};
+}
+const tally=gs=>{const t={good:0,bad:0,all:0};gs.forEach(g=>g.m.forEach(m=>m.o.forEach(o=>{if(o.p){t.all++;if(t[o.lv]!==undefined)t[o.lv]++}})));return t};
+const pc=(x,d=0)=>dec(x*100,d)+' %',flag=o=>o.lv==='good'?`▲ +${pc(o.ev,1)}`:o.lv==='bad'?`▼ −${pc(-o.ev,1)}`:'? unplausibel';
+function why(o){
+  const fee=acc.fee?' (Gebühr eingerechnet)':'',base=`Die ${o.n} anderen Anbieter sehen die Chance im Schnitt bei ${pc(o.p)}. Fair wäre damit eine Quote von ${dec((1+acc.fee/100)/o.p)}${fee}. ${o.b.replace(' (DE)','')} zahlt ${dec(o.q)}`;
+  if(o.lv==='sus')return base+'. Das ist so viel mehr, dass die Quote vermutlich veraltet oder ein Fehler ist. Nicht als Vorteil werten.';
+  const e=eur(Math.round(Math.abs(o.ev)*1000)*100).replace(',00','');
+  return o.lv==='good'?base+`, also mehr als fair. Bei 100 solchen Wetten zu je 10 € blieben rechnerisch rund ${e} Gewinn.`:base+`, also deutlich weniger als fair. Bei 100 solchen Wetten zu je 10 € gingen rechnerisch rund ${e} verloren.`;
+}
+let onlyGood=false;const openWhy=new Set();
 const okLine=p=>Number.isFinite(p)&&Number.isInteger(p*2);
 function realMarkets(ev,l){
-  const books=(ev.bookmakers||[]).filter(b=>acc.book==='best'||b.key===acc.book),out=[];
-  const collect=k=>books.flatMap(b=>(b.markets||[]).filter(m=>m.key===k).map(m=>({b:b.title,o:m.outcomes||[]})));
-  const best=(ms,test)=>{let r=null;for(const m of ms)for(const o of m.o)if(test(o)&&o.price>1&&(!r||o.price>r.q))r={q:o.price,b:m.b};return r};
-  const add=(k,title,defs)=>{if(defs.every(d=>d.r))out.push({title,o:defs.map(d=>({k:k+d.s,lab:d.lab,q:d.r.q,b:d.r.b,side:d.s,m:k,pt:d.pt??null,mt:title}))})};
+  const books=(ev.bookmakers||[]).filter(b=>acc.book==='best'?b.key in BOOKS:b.key===acc.book),out=[];
+  const collect=k=>books.flatMap(b=>(b.markets||[]).filter(m=>m.key===k).map(m=>({b:b.title,key:b.key,o:m.outcomes||[]})));
+  const best=(ms,test)=>{let r=null;for(const m of ms)for(const o of m.o)if(test(o)&&o.price>1&&(!r||o.price>r.q))r={q:o.price,b:m.b,key:m.key};return r};
+  const NM={h:ev.home_team,a:ev.away_team,d:'Draw',o:'Over',u:'Under'};
+  const add=(k,title,defs)=>{if(!defs.every(d=>d.r))return;const refs=refsFor(ev,{w:'h2h',s:'spreads',t:'totals'}[k],defs.map(d=>NM[d.s]),defs.map(d=>d.pt??null));
+    out.push({title,o:defs.map((d,i)=>({k:k+d.s,lab:d.lab,q:d.r.q,b:d.r.b,side:d.s,m:k,pt:d.pt??null,mt:title,p:0,ev:0,n:0,lv:'',...rate(refs,i,d.r.q,d.r.key)}))})};
   const h=collect('h2h'),H2=[{s:'h',lab:l.nfl?ev.home_team:'1',r:best(h,o=>o.name===ev.home_team)}];
   if(!l.nfl)H2.push({s:'d',lab:'X',r:best(h,o=>o.name==='Draw')});
   H2.push({s:'a',lab:l.nfl?ev.away_team:'2',r:best(h,o=>o.name===ev.away_team)});add('w',l.nfl?'Sieger inkl. Verlängerung':'Endergebnis',H2);
@@ -235,10 +264,15 @@ function vGames(){
   const c=cache[lg]||{};let h=chips()+`<div class="row" style="margin-bottom:10px"><button class="chip ${view==='odds'?'on':''}" data-a="view" data-v="odds">Quoten</button><button class="chip ${view==='plan'?'on':''}" data-a="view" data-v="plan">Spielplan</button></div>`;
   if(view==='plan'){h+=c.err?'<div class="note">Spieldaten konnten nicht vollständig aktualisiert werden.</div>':'';
     return h+(c.fix?.length?byDay(c.fix,f=>`<div class="card row sp"><div><div>${esc(de(f.h))}</div><div>${esc(de(f.a))}</div></div><div style="text-align:right">${f.state==='pre'?(f.tbd?'offen':clock(f.t)):`<b>${f.hs}<br>${f.as}</b>`}<div class="mu">${/POSTPONED/.test(f.st)?'verlegt':f.state==='in'?'läuft':f.done?'beendet':''}</div></div></div>`):`<div class="card">${busy?'Lade Spielplan …':'Keine Spiele im Zeitraum.'}</div>`)}
-  h+=key?`<div class="row sp" style="margin-bottom:10px"><span class="mu">${c.oat?'Quoten von '+stamp(c.oat):'Noch keine Quoten geladen'}${quota!==null?`<br>${quota} Credits übrig`:''}</span><button class="pri" data-a="odds" ${busy?'disabled':''}>${busy?'Lädt …':`Quoten laden (${L(lg).nfl?3:2} Credits)`}</button></div>`
+  h+=key?`<div class="row sp" style="margin-bottom:10px"><span class="mu">${c.oat?'Quoten von '+stamp(c.oat):'Noch keine Quoten geladen'}${quota!==null?`<br>${quota} Credits übrig`:''}</span><button class="pri" style="flex:none" data-a="odds" ${busy?'disabled':''}>${busy?'Lädt …':`Quoten laden (${L(lg).nfl?3:2} Credits)`}</button></div>`
    :'<div class="note"><b>Demo-Quoten:</b> aus der Tabelle berechnet, nicht von Anbietern. Echte Quoten schaltest du unter „Konto“ mit einem API-Key frei.</div>';
   const g=games(lg);if(!g.length)return h+`<div class="card">${busy?'Lade Spiele …':key?'Lade die Quoten für diese Liga.':c.err?'Spieldaten nicht erreichbar ('+esc(c.why||'')+'). <button data-a="reload" style="margin-top:8px">Erneut versuchen</button>':'In den nächsten drei Wochen steht kein Spiel an.'}</div>`;
-  return h+byDay(g,x=>`<div class="card"><div class="mu">${x.tbd?'Uhrzeit offen':clock(x.t)+' Uhr'}</div><div class="teams">${esc(de(x.h))} – ${esc(de(x.a))}</div>${x.m.map(m=>`<div class="mk"><div class="mu">${m.title}</div><div class="odds">${m.o.map(o=>`<button data-a="pick" data-g="${esc(x.id)}" data-v="${o.k}" class="${sel.some(s=>s.id===x.id&&s.k===o.k)?'on':''}"><span>${esc(o.lab)}</span><b>${dec(o.q)}</b>${key?`<span>${esc(o.b.replace(' (DE)',''))}</span>`:''}</button>`).join('')}</div></div>`).join('')}</div>`);
+  let list=g;
+  if(key){const t=tally(g);if(!t.good)onlyGood=false;if(onlyGood)list=g.filter(x=>x.m.some(m=>m.o.some(o=>o.lv==='good')));
+    h+=`<div class="card"><div class="row sp"><b>Quoten-Analyse</b>${t.good?`<button class="chip ${onlyGood?'on':''}" data-a="onlyGood" aria-pressed="${onlyGood}">Nur Vorteile</button>`:''}</div>
+    ${t.all?`<div style="margin-top:6px"><span class="won">▲ ${t.good} mit Vorteil</span> · <span class="lost">▼ ${t.bad} sehr schlecht</span> <span class="mu">von ${t.all} Tipps</span></div>${t.good?'':'<div class="mu">Kein Vorteil ist der Normalfall: Anbieter rechnen ihre Marge in jede Quote ein.</div>'}`:'<div class="mu">Zu wenige Anbieter für einen Vergleich.</div>'}
+    <details data-x="model" ${openWhy.has('model')?'open':''}><summary>So rechnet das Modell</summary><p>Jede Quote enthält eine versteckte Marge. Das Modell rechnet sie bei allen Anbietern heraus und mittelt, wie wahrscheinlich der Markt einen Ausgang findet. Pinnacle zählt dabei dreifach, weil der Anbieter mit sehr kleiner Marge arbeitet. Danach vergleicht es diesen fairen Wert mit deiner Quote.</p><p><b class="won">▲ Grün:</b> mindestens 2 % besser als fair. <b class="lost">▼ Rot:</b> mindestens 10 % schlechter. Ohne Farbe liegt alles dazwischen.</p><p>Das ist ein Preisvergleich, keine Vorhersage. Auch eine grüne Wette mit 40 % Chance geht in 6 von 10 Fällen verloren. Kleine Vorteile können Zufall sein und zeigen sich, wenn überhaupt, erst nach Hunderten Wetten.</p></details></div>`}
+  return h+byDay(list,x=>`<div class="card"><div class="mu">${x.tbd?'Uhrzeit offen':clock(x.t)+' Uhr'}</div><div class="teams">${esc(de(x.h))} – ${esc(de(x.a))}</div>${x.m.map(m=>`<div class="mk"><div class="mu">${m.title}</div><div class="odds">${m.o.map(o=>`<button data-a="pick" data-g="${esc(x.id)}" data-v="${o.k}" class="${o.lv||''} ${sel.some(s=>s.id===x.id&&s.k===o.k)?'on':''}"><span>${esc(o.lab)}</span><b>${dec(o.q)}</b>${key?`<span>${esc(o.b.replace(' (DE)',''))}</span>`:''}${o.lv?`<span class="fl">${flag(o)}</span>`:''}</button>`).join('')}</div></div>`).join('')}${(f=>f.length?`<details data-x="${esc(x.id)}" ${openWhy.has(x.id)?'open':''}><summary>Warum markiert?</summary>${f.map(o=>`<p><b class="${o.lv==='good'?'won':o.lv==='bad'?'lost':''}">${esc(o.mt)}: ${esc(o.lab)}</b><br>${esc(why(o))}</p>`).join('')}</details>`:'')(x.m.flatMap(m=>m.o).filter(o=>o.lv))}</div>`);
 }
 function vTable(){
   const l=L(lg),t=cache[lg]?.tab;if(!t?.length)return chips()+`<div class="card">${busy?'Lade Tabelle …':'Tabelle nicht verfügbar. <button data-a="reload">Erneut versuchen</button>'}</div>`;
@@ -261,7 +295,7 @@ function vAcc(){
   <label for="sn">Name</label><div class="row"><input id="sn" maxlength="30" placeholder="z. B. Nur NFL" autocomplete="off"><button class="pri" style="flex:none" data-a="slotSave">Speichern</button></div>
   ${slots.map(x=>`<div class="leg" style="margin-top:10px"><b style="overflow-wrap:anywhere">${esc(x.name)}</b><div class="mu">${eur(x.acc.bal)} · ${x.bets.length===1?'1 Wette':x.bets.length+' Wetten'} · ${stamp(x.at)}</div><div class="row" style="margin-top:6px"><button data-a="slotLoad" data-v="${x.id}" ${dis}>Laden</button><button data-a="slotDel" data-v="${x.id}">Löschen</button></div></div>`).join('')}
   <div class="leg" style="margin-top:12px"><button data-a="reset" class="lost" style="width:100%" ${dis}>Neu anfangen mit ${eur(START)}</button></div></div>
-  <div class="card"><h2>Echte Quoten</h2><div class="mu">Kostenlosen Key bei <a href="https://the-odds-api.com" target="_blank" rel="noopener">the-odds-api.com</a> holen und hier einfügen. Er bleibt auf diesem Gerät und ist nicht im Backup enthalten.</div>
+  <div class="card"><h2>Echte Quoten</h2><div class="mu">Kostenlosen Key bei <a href="https://the-odds-api.com" target="_blank" rel="noopener">the-odds-api.com</a> holen und hier einfügen. Er bleibt auf diesem Gerät und ist nicht im Backup enthalten. Nach jedem Laden vergleicht die App die Anbieter und markiert gute und schlechte Quoten.</div>
   <label for="fk">API-Key</label><input id="fk" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(key)}"><label for="fo">Anbieter</label><select id="fo">${Object.entries(BOOKS).map(([k,n])=>`<option value="${k}" ${acc.book===k?'selected':''}>${n}</option>`).join('')}</select></div>
   <div class="card"><h2>Backup</h2><div class="row"><button data-a="exp">Exportieren</button><button data-a="imp">Importieren</button><input id="fi" type="file" accept=".json,application/json" hidden></div></div>
   <p class="mu">Reine Simulation ohne echtes Geld und ohne Verbindung zu einem Wettanbieter. Ab 18.<br>Version ${VERSION}</p>`;
@@ -275,7 +309,7 @@ function render(){
   const q=sel.reduce((x,s)=>x*s.q,1);$('#bar').hidden=!sel.length||tab!=='games';$('#bar').innerHTML=`<span>Wettschein (${sel.length})</span><span>Quote ${dec(q)}</span>`;
 }
 function calc(){const s=Math.round(num(stake)*100),fee=Math.round(s*acc.fee/100);return{s,fee,win:Math.round(s*sel.reduce((x,y)=>x*y.q,1))}}
-function sums(){const c=calc(),ok=c.s>0;$('#sum').innerHTML=ok?`${c.fee?`Gebühr ${eur(c.fee)}<br>`:''}Abbuchung ${eur(c.s+c.fee)}<br><b>Mögliche Auszahlung ${eur(c.win)}</b>`:'Bitte einen gültigen Einsatz eingeben.';
+function sums(){const c=calc(),ok=c.s>0;$('#sum').innerHTML=ok?`${c.fee?`Gebühr ${eur(c.fee)}<br>`:''}Abbuchung ${eur(c.s+c.fee)}<br><b>Mögliche Auszahlung ${eur(c.win)}</b>${sel.every(x=>x.p&&x.lv!=='sus')?`<br><span class="mu">Rechnerisch kommen im Schnitt ${pc(sel.reduce((x,y)=>x*y.p*y.q,1)/(1+acc.fee/100))} der Abbuchung zurück.</span>`:''}`:'Bitte einen gültigen Einsatz eingeben.';
   const p=$('#place');p.disabled=acc.on&&(!ok||c.s+c.fee>acc.bal);p.textContent=!acc.on?'Spiel starten und Kontostand sperren':ok&&c.s+c.fee>acc.bal?'Kontostand reicht nicht':'Spielgeld-Wette platzieren'}
 function slip(){
   if(!sel.length){$('#slip').close();return render()}
@@ -300,7 +334,7 @@ function restore(a,b){acc={bal:Math.round(a.bal),on:false,fee:Math.min(50,a.fee)
 function validBackup(d){return d&&(d.app==='wuppertipp'||d.app==='trockentipp')&&(d.slots===undefined||Array.isArray(d.slots)&&d.slots.every(validSlot))&&Number.isFinite(d.acc?.bal)&&d.acc.bal>=0&&Number.isFinite(d.acc.fee)&&d.acc.fee>=0&&Array.isArray(d.bets)&&d.bets.every(b=>/^b\d+$/.test(b.id)&&RES[b.res]&&[b.stake,b.fee,b.pay,b.at].every(Number.isFinite)&&Array.isArray(b.legs)&&b.legs.length&&b.legs.every(l=>L(l.l)&&RES[l.res]&&Number.isFinite(l.q)&&Number.isFinite(l.t)&&typeof l.h==='string'&&typeof l.a==='string'))}
 const A={
   tab(d){tab=d.v;scrollTo(0,0);render();if(tab==='games'||tab==='table')refresh();if(tab==='bets')settle().then(render)},
-  lg(d){if(lg!==d.v)einfahrt();lg=d.v;render();refresh()},view(d){view=d.v;render()},filter(d){filter=d.v;render()},reload(){refresh(true)},odds:loadOdds,
+  lg(d){if(lg!==d.v)einfahrt();lg=d.v;render();refresh()},view(d){view=d.v;render()},filter(d){filter=d.v;render()},reload(){refresh(true)},odds:loadOdds,onlyGood(){onlyGood=!onlyGood;render()},
   pick(d){const g=games(lg).find(x=>x.id===d.g),o=g?.m.flatMap(m=>m.o).find(o=>o.k===d.v);if(!o)return render();
     const had=sel.some(s=>s.id===g.id&&s.k===o.k);sel=sel.filter(s=>s.id!==g.id);if(!had)sel.push({id:g.id,rd:g.rd||null,t:g.t,h:g.h,a:g.a,l:g.l,...o});render()},
   rm(d){sel.splice(+d.v,1);render();slip()},close(){$('#slip').close()},place,
@@ -324,6 +358,7 @@ const A={
   imp(){$('#fi').click()}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;if($('#main').contains(document.activeElement)&&document.activeElement.tagName==='INPUT')document.activeElement.blur();A[b.dataset.a](b.dataset)});
+document.addEventListener('toggle',e=>{const x=e.target.dataset?.x;if(x)openWhy[e.target.open?'add':'delete'](x)},true);
 $('#login').onclick=()=>setLogin(!acc.on);$('#bar').onclick=slip;
 document.addEventListener('input',e=>{if(e.target.id==='fs'){stake=e.target.value;sums()}});
 document.addEventListener('change',async e=>{const t=e.target;
