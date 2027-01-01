@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-title" content="Wuppertipp">
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png?v=7"><link rel="icon" href="icon.png?v=7">
 <style>
-:root{--bg:#171d1f;--s1:#222b2e;--s2:#344145;--tx:#f4f3ec;--mu:#aebab9;--ac:#1c7a53;--on:#fff;--gr:#7cc4a2;--li:#ffd57a;--ok:#7fd6a5;--no:#ff9a8a;color-scheme:dark}
+:root{--bg:#171d1f;--s1:#222b2e;--s2:#344145;--tx:#f4f3ec;--mu:#aebab9;--ac:#1c7a53;--on:#fff;--gr:#7cc4a2;--li:#ffd57a;--sk:#8fd0ee;--ok:#7fd6a5;--no:#ff9a8a;color-scheme:dark}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
 button,input,select{font:inherit;color:inherit}button{border:0;background:var(--s2);border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer}
@@ -35,7 +35,7 @@ label{display:block;font-size:14px;color:var(--mu);margin:10px 0 4px}input,selec
 #bar{position:fixed;z-index:6;left:16px;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));max-width:608px;margin:auto;display:flex;justify-content:space-between}
 dialog{border:0;color:inherit;background:var(--s1);width:100%;max-width:640px;margin:auto auto 0;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:88dvh;overflow:auto}dialog::backdrop{background:#000a}
 .odds .good:not(.on){background:#1c5c41;border-color:#7fd6a5}.odds .bad:not(.on){background:#4b2427;border-color:#d0645a}.odds .sus:not(.on){border-style:dashed;border-color:var(--li)}.odds .good:not(.on) span{color:#d8f3e5}.odds .bad:not(.on) span{color:#f6cfca}.odds .fl{font-weight:700}
-.odds .ch{color:var(--tx)}.odds .on .ch{color:#231a00}.pt td:nth-child(n),.pt th:nth-child(n){text-align:right;width:auto}.pt td:first-child,.pt th:first-child{text-align:left;width:46%}details+details{margin-top:0}details{margin-top:10px;font-size:14px}summary{cursor:pointer;color:var(--gr);padding:10px 0;min-height:44px}details p{margin:0 0 10px}.tip{border:2px solid var(--li);margin-top:20px}.won{color:var(--ok)}.lost{color:var(--no)}.void{color:var(--mu)}.leg{border-top:1px solid var(--s2);padding:9px 0}.x{min-width:44px;background:none}
+.odds .ch{font-size:21px;line-height:1.3;color:#c3d3d8}.odds .ch.top{color:var(--sk)}.odds .on .ch{color:#231a00}.odds .qt{color:var(--tx);font-size:13px}.strip{display:flex;gap:3px;height:9px;margin:6px 0}.strip i{background:#4f6a74;border-radius:3px;min-width:3px}.strip .top{background:var(--sk)}.lage{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.lage span{font-size:13px;color:var(--mu);border:1px solid var(--s2);border-radius:8px;padding:3px 8px}.lage .hit{border-color:var(--li);color:var(--tx)}.win{display:block;margin:10px 0}.win b{font-size:24px;color:var(--sk)}.pt td:nth-child(n),.pt th:nth-child(n){text-align:right;width:auto}.pt td:first-child,.pt th:first-child{text-align:left;width:46%}details+details{margin-top:0}details{margin-top:10px;font-size:14px}summary{cursor:pointer;color:var(--gr);padding:10px 0;min-height:44px}details p{margin:0 0 10px}.tip{border:2px solid var(--li);margin-top:20px}.won{color:var(--ok)}.lost{color:var(--no)}.void{color:var(--mu)}.leg{border-top:1px solid var(--s2);padding:9px 0}.x{min-width:44px;background:none}
 #toast{position:fixed;z-index:9;left:16px;right:16px;top:calc(env(safe-area-inset-top) + 70px);max-width:560px;margin:auto;background:var(--tx);color:var(--bg);padding:12px 14px;border-radius:12px;font-size:15px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid b{display:block;font-size:19px;font-variant-numeric:tabular-nums}a{color:var(--gr)}
 </style></head><body>
@@ -55,7 +55,7 @@ const LEAGUES=[
  {id:'epl',n:'Premier League',o:'soccer_epl',e:'soccer/eng.1'},
  {id:'nfl',n:'NFL',o:'americanfootball_nfl',e:'football/nfl',nfl:true}];
 const BOOKS={best:'Beste Quote',tipico_de:'Tipico',bwin_de:'bwin',betano_de:'Betano',interwetten_de:'Interwetten',winamax_de:'Winamax',merkurbets_de:'Merkur Bets'};
-const VERSION=11,H=36e5,$=s=>document.querySelector(s);
+const VERSION=12,H=36e5,$=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const eur=c=>(c/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
 // Deutsche Vereinsnamen, nur für Anzeige und Ergebnis-Abgleich. Gespeichert bleibt der Originalname der Datenquelle.
@@ -91,7 +91,7 @@ async function getJSON(url){
     return{data:await r.json(),head:r.headers}}finally{clearTimeout(t)}
 }
 // Saison und Runden: „26/27“, „15. Spieltag“, „Woche 17“, „Achtelfinale“ …
-for(const c of Object.values(cache))if(c.fix?.some(f=>f.rd===undefined))c.at=0; // alte Zwischenspeicher ohne Runden neu laden
+for(const c of Object.values(cache))if(c.fix?.some(f=>f.rd===undefined||f.v===undefined))c.at=0; // alte Zwischenspeicher ohne Runden neu laden
 const seasonNow=()=>{const d=new Date();return d.getFullYear()-(d.getMonth()<6?1:0)};
 const ss=y=>`${String(y%100).padStart(2,'0')}/${String((y+1)%100).padStart(2,'0')}`;
 const title=(l,g)=>`${l.n} ${ss(g.y||seasonNow())}`+(l.nfl?' · '+(/american/i.test(g.n)?'AFC':/national/i.test(g.n)?'NFC':g.n):'');
@@ -122,7 +122,7 @@ async function espn(path){try{return(await getJSON('https://site.web.api.espn.co
 async function fetchFixtures(l,from,to){
   const parts=await Promise.all(months(from,to).map(m=>espn(`site/v2/sports/${l.e}/scoreboard?dates=${m}`)));
   return[...new Map(parts.flatMap(p=>p.events||[]).map(e=>[e.id,e])).values()].map(ev=>{const c=ev.competitions?.[0]||{},g=s=>(c.competitors||[]).find(x=>x.homeAway===s)||{},st=(ev.status||c.status||{}).type||{};
-    return{id:String(ev.id),rd:roundOf(l,ev),t:Date.parse(ev.date),h:g('home').team?.displayName||'?',a:g('away').team?.displayName||'?',hs:+g('home').score,as:+g('away').score,st:st.name||'',state:st.state||'pre',done:!!st.completed,tbd:c.timeValid===false}})
+    return{id:String(ev.id),rd:roundOf(l,ev),t:Date.parse(ev.date),h:g('home').team?.displayName||'?',a:g('away').team?.displayName||'?',hs:+g('home').score,as:+g('away').score,st:st.name||'',state:st.state||'pre',done:!!st.completed,tbd:c.timeValid===false,v:c.neutralSite?null:[c.venue?.address?.city||'',c.venue?.address?.country||'',c.venue?.indoor?1:0]}})
     .filter(f=>f.h!=='?'&&f.a!=='?'&&f.t>=from&&f.t<=to).sort((a,b)=>a.t-b.t);
 }
 async function fetchTable(l){
@@ -133,16 +133,16 @@ async function fetchTable(l){
     .sort((a,b)=>l.nfl?b.pct-a.pct||a.r-b.r:a.r-b.r)}));
 }
 async function refresh(force){
-  const l=L(lg),c=cache[l.id]??={};learn(l);
+  const l=L(lg),c=cache[l.id]??={};learn(l);context(l);
   if(busy||(!force&&c.at&&Date.now()-c.at<10*6e4))return;
   busy=true;render();
   const[f,t,md]=await Promise.allSettled([fetchFixtures(l,Date.now()-8*24*H,Date.now()+21*24*H),fetchTable(l),matchdays(l,c)]);
   if(f.status==='fulfilled'){c.fix=f.value;if(md.value?.length)c.fix.forEach(x=>addMatchday(x,md.value))}if(t.status==='fulfilled')c.tab=t.value;
   c.err=f.status!=='fulfilled'||t.status!=='fulfilled';if(!c.err)c.at=Date.now();const e=[f,t].find(x=>x.status!=='fulfilled')?.reason;c.why=e?(e.status?'HTTP '+e.status:e.name==='AbortError'?'Zeitüberschreitung':'Verbindung blockiert oder offline'):'';
-  save('cache',cache);busy=false;await settle();render();
+  save('cache',cache);busy=false;context(l);await settle();render();
 }
 async function loadOdds(){
-  const l=L(lg);if(!key||busy)return;busy=true;render();learn(l,true);
+  const l=L(lg);if(!key||busy)return;busy=true;render();learn(l,true);context(l,true);
   try{
     const m=l.nfl?'h2h,spreads,totals':'h2h,totals';
     const url=q=>`https://api.the-odds-api.com/v4/sports/${l.o}/odds/?${q}&markets=${m}&oddsFormat=decimal&apiKey=${encodeURIComponent(key)}`;
@@ -186,9 +186,9 @@ function fitPoints(R,now){
   }
   return{ix,eff,mean:(h,a)=>[mu+hf/2+of[h]+df[a],mu-hf/2+of[a]+df[h]]};
 }
-function forecast(M,nfl,hn,an){ // Erwartung und Wahrscheinlichkeitsfunktion für ein Spiel
+function forecast(M,nfl,hn,an,adj){ // Erwartung und Wahrscheinlichkeitsfunktion für ein Spiel
   const find=n=>{if(M.ix.has(n))return M.ix.get(n);const c=[...M.ix].map(([k,i])=>[sim(de(k),de(n)),i]).filter(x=>x[0]>.5).sort((a,b)=>b[0]-a[0]);return c.length&&(c.length===1||c[0][0]>c[1][0])?c[0][1]:undefined};
-  const h=find(hn),a=find(an);if(h===undefined||a===undefined||h===a)return null;const[x,y]=M.mean(h,a),eff=Math.min(M.eff[h],M.eff[a]);
+  const h=find(hn),a=find(an);if(h===undefined||a===undefined||h===a)return null;let[x,y]=M.mean(h,a);if(adj){x=nfl?Math.max(3,x+adj.x):x*adj.x;y=nfl?Math.max(3,y+adj.y):y*adj.y}const eff=Math.min(M.eff[h],M.eff[a]);
   if(nfl){const over=(mean,pt)=>{if(Number.isInteger(pt)){const p=phi((mean-pt-.5)/SD),q=phi((pt-.5-mean)/SD);return p/(p+q)}return phi((mean-pt)/SD)};
     return{x,y,eff,p:o=>o.m==='w'?(o.side==='h'?phi((x-y)/SD):phi((y-x)/SD)):o.m==='s'?over(o.side==='h'?x-y:y-x,-o.pt):o.side==='o'?over(x+y,o.pt):1-over(x+y,o.pt)}}
   const P=(l)=>{const v=[Math.exp(-l)];for(let i=1;i<13;i++)v.push(v[i-1]*l/i);return v},ph=P(x),pa=P(y),sum=f=>{let t=0,z=0;for(let i=0;i<13;i++)for(let j=0;j<13;j++){const q=ph[i]*pa[j]*tau(i,j,x,y,M.rho),r=f(i,j);if(r===null)continue;z+=q;if(r)t+=q}return t/z};
@@ -226,19 +226,93 @@ async function learn(l,force){
 // Modell und Markt mischen: Der Markt ist meist genauer, darum bekommt das Modell höchstens 30 % Gewicht.
 function addProb(gs,id){
   const M=models[id],l=L(id);
-  return gs.map(g=>{const f=M&&forecast(M,!!l.nfl,g.h,g.a),w=f?(M.bt?.skill>0?.3:.1)*f.eff/(f.eff+6):0;
-    return{...g,fc:f?{x:f.x,y:f.y,eff:f.eff}:null,m:g.m.map(m=>({...m,o:m.o.map(o=>{const pm=f?f.p(o):0;return{...o,pm,pc:o.p?(pm?w*pm+(1-w)*o.p:o.p):pm}})}))}});
+  return gs.map(g=>{const cx=situation(g,l),f=M&&forecast(M,!!l.nfl,g.h,g.a,cx),f0=f&&cx.on?forecast(M,!!l.nfl,g.h,g.a):null,w=f?(M.bt?.skill>0?.3:.1)*f.eff/(f.eff+6):0;
+    return{...g,cx,fc:f?{x:f.x,y:f.y,eff:f.eff}:null,m:g.m.map(m=>({...m,o:m.o.map(o=>{const pm=f?f.p(o):0;return{...o,pm,p0:f0?f0.p(o):0,pc:o.p?(pm?w*pm+(1-w)*o.p:o.p):pm}})}))}});
 }
 function probTable(x){
   if(!x.fc)return'';const nfl=L(x.l).nfl,id=x.id+'#p',mk=x.m.some(m=>m.o.some(o=>o.p)),e=x.fc.eff;
-  return`<details data-x="${esc(id)}" ${openWhy.has(id)?'open':''}><summary>Wahrscheinlichkeiten</summary><table class="pt"><tr><th>Tipp</th><th>Modell</th>${mk?'<th>Markt</th><th>Mischung</th>':''}</tr>${x.m.flatMap(m=>m.o).map(o=>`<tr><td>${esc(betName(x,o))}</td><td>${pc(o.pm)}</td>${mk?`<td>${o.p?pc(o.p):'–'}</td><td><b>${pc(o.pc)}</b></td>`:''}</tr>`).join('')}</table><p class="mu" style="margin-top:8px">Das Modell erwartet im Schnitt ${dec(x.fc.x,nfl?0:1)} : ${dec(x.fc.y,nfl?0:1)} ${nfl?'Punkte':'Tore'}. Datenlage: ${e>=12?'gut':e>=6?'mittel':'dünn, Werte nur grob'}.</p></details>`;
+  return`<details data-x="${esc(id)}" ${openWhy.has(id)?'open':''}><summary>Wahrscheinlichkeiten${x.cx?.it.length?' und Lage':''}</summary><table class="pt"><tr><th>Tipp</th><th>Modell</th>${mk?'<th>Markt</th><th>Mischung</th>':''}</tr>${x.m.flatMap(m=>m.o).map(o=>`<tr><td>${esc(betName(x,o))}</td><td>${pc(o.pm)}</td>${mk?`<td>${o.p?pc(o.p):'–'}</td><td><b>${pc(o.pc)}</b></td>`:''}</tr>`).join('')}</table><p class="mu" style="margin-top:8px">Das Modell erwartet im Schnitt ${dec(x.fc.x,nfl?0:1)} : ${dec(x.fc.y,nfl?0:1)} ${nfl?'Punkte':'Tore'}. Datenlage: ${e>=12?'gut':e>=6?'mittel':'dünn, Werte nur grob'}.</p>${lageText(x)}</details>`;
 }
 function modelCard(){
   const M=models[lg],b=M?.bt,nfl=L(lg).nfl;
   if(!M)return learning?'<div class="card"><b>Statistik-Modell</b><div class="mu">Lernt gerade aus dieser und der letzten Saison. Das dauert beim ersten Mal etwas.</div></div>':'<div class="card"><b>Statistik-Modell</b><div class="mu">Noch zu wenige Spieldaten für diese Liga. <button data-a="relearn">Erneut laden</button></div></div>';
   return`<div class="card"><b>Statistik-Modell</b><div class="mu">${learning===lg?'Aktualisiert sich gerade …':`Gelernt aus ${M.n} Spielen, Stand ${stamp(M.at)}`}</div><details data-x="stat" ${openWhy.has('stat')?'open':''}><summary>Wie gut ist es?</summary>${b?`<p><b>Selbsttest:</b> Für die letzten ${b.n} Spiele hat das Modell jeweils nur gewusst, was vorher bekannt war. Sein Favorit gewann in ${pc(b.hit)} der Fälle, erwartet hatte es ${pc(b.fp)}. Verglichen mit bloßen Durchschnittswerten war es ${b.skill>0?pc(b.skill,1)+' genauer':'nicht genauer und zählt deshalb kaum'}.</p>`:'<p>Für einen Selbsttest gibt es noch zu wenige Spiele.</p>'}
-  <p><b>Was einfließt:</b> ${nfl?'erzielte und kassierte Punkte':'erzielte und kassierte Tore'} jedes Teams, Stärke der Gegner und Heimvorteil. Aktuelle Spiele zählen mehr als alte.</p><p><b>„Chance“ an jeder Quote:</b> eine Mischung aus Modell und Markt. Der Markt zählt mindestens 70 %, weil Quoten erfahrungsgemäß genauer sind als reine Statistik. Ohne echte Quoten zählt nur das Modell.</p><p>Das Modell kennt keine Verletzungen, Aufstellungen, Transfers oder das Wetter. Alle Werte sind Schätzungen. 60 % Chance heißt auch: 4 von 10 Mal geht es schief.</p></details></div>`;
+  <p><b>Was einfließt:</b> ${nfl?'erzielte und kassierte Punkte':'erzielte und kassierte Tore'} jedes Teams, Stärke der Gegner und Heimvorteil. Aktuelle Spiele zählen mehr als alte.</p><p><b>Die große Prozentzahl</b> ist die geschätzte Chance: eine Mischung aus Modell und Markt. Der Markt zählt mindestens 70 %, weil Quoten erfahrungsgemäß genauer sind als reine Statistik. Ohne echte Quoten zählt nur das Modell.</p><p><b>Aktuelle Lage:</b> ${nfl?'Wind am Stadion und der Ausfall des Stamm-Quarterbacks. Andere Verletzte zählen nicht, weil ihr Einfluss meist klein und schwer messbar ist.':'Kälte am Spielort (nur Bundesligen) und fehlende Stammspieler, sobald etwa eine Stunde vor Anpfiff die Startelf feststeht. Öffne die App dann noch einmal. Verletzungen Tage vorher liefert für Fußball keine der genutzten Quellen.'} Gelb umrandet heißt eingerechnet. Diese Zuschläge sind vorsichtige Annahmen und nicht Teil des Selbsttests.${cache[lg]?.miss?.length?` <b>Gerade nicht erreichbar:</b> ${cache[lg].miss.join(', ')}.`:''}</p><p class="mu">Wetterdaten: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a></p><p>Transfers und Motivation kennt das Modell nicht. Alle Werte sind Schätzungen. 60 % Chance heißt auch: 4 von 10 Mal geht es schief.</p></details></div>`;
 }
+
+/* ---------- Aktuelle Lage: Wetter, Ausfälle, Startelf ----------
+   Feste, vorsichtige Zuschläge auf das Modell. Nicht Teil des Selbsttests, weil alte Vorhersagen und Aufstellungen fehlen.
+   NFL-Wind: ab 12 mph sinkt die Punktesumme. Quarterback: rund 4 Punkte, gewichtet mit seinem Anteil an der Saison.
+   Bundesliga-Kälte: Heimteam unter 5 °C rund 0,1 Tore weniger. Startelf: je fehlendem Stammspieler 3 %, der erste zählt nicht. */
+const GEO={'Arizona Cardinals':[33.53,-112.26],'Atlanta Falcons':[33.76,-84.4],'Baltimore Ravens':[39.28,-76.62],'Buffalo Bills':[42.77,-78.79],'Carolina Panthers':[35.23,-80.85],'Chicago Bears':[41.86,-87.62],'Cincinnati Bengals':[39.1,-84.52],'Cleveland Browns':[41.51,-81.7],'Dallas Cowboys':[32.75,-97.09],'Denver Broncos':[39.74,-105.02],'Detroit Lions':[42.34,-83.05],'Green Bay Packers':[44.5,-88.06],'Houston Texans':[29.68,-95.41],'Indianapolis Colts':[39.76,-86.16],'Jacksonville Jaguars':[30.32,-81.64],'Kansas City Chiefs':[39.05,-94.48],'Las Vegas Raiders':[36.09,-115.18],'Los Angeles Chargers':[33.95,-118.34],'Los Angeles Rams':[33.95,-118.34],'Miami Dolphins':[25.96,-80.24],'Minnesota Vikings':[44.97,-93.26],'New England Patriots':[42.09,-71.26],'New Orleans Saints':[29.95,-90.08],'New York Giants':[40.81,-74.07],'New York Jets':[40.81,-74.07],'Philadelphia Eagles':[39.9,-75.17],'Pittsburgh Steelers':[40.45,-80.02],'San Francisco 49ers':[37.4,-121.97],'Seattle Seahawks':[47.6,-122.33],'Tampa Bay Buccaneers':[27.98,-82.5],'Tennessee Titans':[36.17,-86.77],'Washington Commanders':[38.91,-76.86]};
+const geo=load('geo',{});let ctxBusy=false;
+async function place4(f,l){
+  if(!f.v||f.v[2])return null;if(l.nfl)return GEO[f.h]||null;
+  const[city,land]=f.v,k=city+'|'+land;if(!city)return null;if(geo[k]!==undefined)return geo[k];
+  try{const{data}=await getJSON('https://geocoding-api.open-meteo.com/v1/search?count=10&language=en&format=json&name='+encodeURIComponent(city.split(',')[0]));
+    const want=/england|wales|scotland/i.test(land)?'United Kingdom':land,r=(data.results||[]).find(x=>!want||x.country===want);geo[k]=r?[r.latitude,r.longitude]:null;save('geo',geo);return geo[k]}catch{return null}
+}
+async function loadWeather(l,c){
+  const now=Date.now(),fs=(c.fix||[]).filter(f=>f.state==='pre'&&!f.tbd&&f.t>now&&f.t<now+9*DAY),pts=[];
+  for(const f of fs){const p=await place4(f,l);if(p)pts.push([f,p])}
+  if(!pts.length){c.wx={at:now,g:{}};return}
+  const ps=[...new Map(pts.map(([,p])=>[p.join(),p])).values()];
+  const{data}=await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${ps.map(p=>p[0])}&longitude=${ps.map(p=>p[1])}&hourly=temperature_2m,precipitation,wind_speed_10m&forecast_days=11&timeformat=unixtime&timezone=GMT`);
+  const ds=Array.isArray(data)?data:[data],g={};
+  for(const[f,p]of pts){const h=ds[ps.findIndex(q=>q.join()===p.join())]?.hourly;if(!h)continue;const i=h.time.findIndex(t=>t*1000>f.t-H);if(i<0)continue;
+    const av=k=>{const v=h[k].slice(i,i+3).filter(Number.isFinite);return v.length?v.reduce((a,b)=>a+b,0)/v.length:NaN},T=av('temperature_2m'),w=av('wind_speed_10m'),r=av('precipitation');
+    if([T,w,r].every(Number.isFinite))g[f.id]=[Math.round(T),Math.round(w),Math.round(r*10)/10]}
+  c.wx={at:now,g};
+}
+async function loadQB(c){ // Stamm-Quarterback = meiste Passing Yards seines Teams, dazu sein aktueller Status
+  const[st,inj]=await Promise.all([espn(`common/v3/sports/football/nfl/statistics/byathlete?region=us&lang=en&isqualified=false&page=1&limit=100&category=offense%3Apassing&sort=passing.passingYards%3Adesc&season=${seasonNow()}&seasontype=2`),espn('site/v2/sports/football/nfl/injuries')]);
+  const S={},q={};for(const t of inj.injuries||[])for(const x of t.injuries||[])if(x.athlete?.position?.abbreviation==='QB')S[t.displayName+'|'+x.athlete.displayName]=x.status||'';
+  const T={};for(const a of st.athletes||[]){const v=+a.categories?.find(x=>x.name==='passing')?.values?.[3],n=Object.keys(GEO).find(k=>k.endsWith(' '+a.athlete?.teamName));if(v>0&&n)(T[n]??=[]).push([a.athlete.displayName,v])}
+  for(const[n,v]of Object.entries(T)){v.sort((a,b)=>b[1]-a[1]);const all=v.reduce((s,x)=>s+x[1],0),m=v[0],s=S[n+'|'+m[0]];if(s&&s!=='Active')q[n]=[m[0],Math.round(m[1]/all*100)/100,s]}
+  if(!Object.keys(T).length)throw Error('leer');c.qb={at:Date.now(),q};
+}
+async function loadXI(l,c){ // Startelf gibt es erst etwa eine Stunde vor Anpfiff. Vergleich mit den letzten vier Ligaspielen.
+  const now=Date.now(),X=c.xi??={},due=(c.fix||[]).filter(f=>f.state==='pre'&&f.t>now&&f.t<now+80*6e4&&!X[f.id]?.ok);if(!due.length)return;
+  const get=async id=>{const d=await espn(`site/v2/sports/${l.e}/summary?event=${id}`),o={};for(const r of d.rosters||[])o[r.team?.displayName]=(r.roster||[]).filter(p=>p.starter).map(p=>p.athlete?.displayName).filter(Boolean);return o};
+  let past=null;
+  for(const f of due){const s=await get(f.id);if(![f.h,f.a].every(n=>s[n]?.length===11))continue;
+    past??=await fetchFixtures(l,now-60*DAY,now);const out={ok:1,t:f.t};
+    for(const n of[f.h,f.a]){const last=past.filter(x=>x.done&&(x.h===n||x.a===n)).slice(-4),cnt={};let k=0;
+      for(const x of last){const q=(await get(x.id).catch(()=>({})))[n];if(q?.length===11){k++;q.forEach(p=>cnt[p]=(cnt[p]||0)+1)}}
+      if(k>=3)out[n]=Object.keys(cnt).filter(p=>cnt[p]>=3&&!s[n].includes(p))}
+    X[f.id]=out}
+  for(const k in X)if(X[k].t<now-DAY)delete X[k];
+}
+async function context(l,force){
+  const c=cache[l.id];if(ctxBusy||!c?.fix?.length)return;ctxBusy=true;
+  const old=(x,h)=>!x||Date.now()-x.at>(force?10*6e4:h*H),jobs=[];
+  if(old(c.wx,1))jobs.push(['Wetter',loadWeather(l,c)]);if(l.nfl&&old(c.qb,3))jobs.push(['Verletzungen',loadQB(c)]);if(!l.nfl)jobs.push(['Aufstellungen',loadXI(l,c)]);
+  try{const r=await Promise.allSettled(jobs.map(j=>j[1]));c.miss=jobs.filter((j,i)=>r[i].status==='rejected').map(j=>j[0]);save('cache',cache);syncSlip()}finally{ctxBusy=false;render()}
+}
+function situation(g,l){ // Was gilt für dieses Spiel, und wie stark zählt es?
+  const c=cache[l.id]||{},it=[],nfl=!!l.nfl;let x=nfl?0:1,y=x,on=false;const w=g.fx&&c.wx?.g[g.fx],far=g.t-Date.now()>5*DAY?.5:1;
+  if(nfl&&g.v?.[2])it.push({s:'Hallenstadion',d:'Das Wetter spielt keine Rolle.'});
+  if(w){const[T,v,r]=w,mph=v/1.609,s=`${T} °C, Wind ${v} km/h${r>=.3?', '+(T<=0?'Schnee':'Regen'):''}`;
+    if(nfl&&mph>=14){const m=Math.min(7,(mph-12)*.5)*far;x-=m/2;y-=m/2;on=true;it.push({s,hit:1,d:`Starker Wind erschwert Pässe und Field Goals: rund ${dec(m,1)} Punkte weniger im Spiel.`})}
+    else if(/^bl/.test(l.id)&&T<5){const M=models[l.id],f=M&&forecast(M,false,g.h,g.a);if(f)x*=Math.max(.9,1-.1*far/f.x);on=!!f;it.push({s,hit:on,d:`Unter 5 °C treffen Heimteams im Schnitt etwas seltener: rund ${dec(.1*far,2)} Tore Abzug.`})}
+    else it.push({s,d:'Dafür ist kein deutlicher Effekt belegt, daher nicht eingerechnet.'})}
+  if(nfl)for(const[n,h]of[[g.h,1],[g.a,0]]){const k=Object.keys(c.qb?.q||{}).find(k=>k===n);if(!k)continue;const[name,sh,st]=c.qb.q[k],days=(g.t-Date.now())/DAY;
+    const p=/reserve|suspen|unable|non.football/i.test(st)?1:/out/i.test(st)?(days>8?.6:1):/doubt/i.test(st)?.9:/question|day/i.test(st)?.3:0;if(!p)continue;const m=4*sh*p;if(h)x-=m;else y-=m;on=true;
+    it.push({s:`QB ${name} ${p>=.9?'fällt aus':'fraglich'}`,hit:1,d:`${de(n)}: rund ${dec(m,1)} Punkte weniger. ${sh<.95?`Er kommt auf ${pc(sh)} der Passing Yards seines Teams, der Rest steckt schon im Modell.`:'Er hat bisher fast alle Pässe geworfen.'}`})}
+  const xi=!nfl&&c.xi?.[g.fx];if(xi){let any=false;const F=(c.fix||[]).find(f=>f.id===g.fx);
+    for(const[n,h]of[[F?.h,1],[F?.a,0]]){const o=xi[n];if(!o)continue;any=true;const e=Math.min(5,Math.max(0,o.length-1));if(!o.length)continue;
+      if(e){const k=.03*e;if(h){x*=1-k;y*=1+k}else{y*=1-k;x*=1+k}on=true}
+      it.push({s:`${de(n)}: ${o.length===1?'1 Stammspieler fehlt':o.length+' Stammspieler fehlen'}`,hit:!!e,d:`Nicht in der Startelf: ${o.join(', ')}.${e?` Angriff und Abwehr je ${Math.round(e*3)} % schwächer.`:' Einer ist normal und zählt nicht.'}`})}
+    if(any&&!it.some(i=>/Stammspieler/.test(i.s)))it.push({s:'Startelf wie gewohnt',d:'Beide Teams beginnen mit ihren Stammspielern.'})}
+  return{it,x,y,on};
+}
+const pills=x=>x.cx?.it.length?`<div class="lage">${x.cx.it.map(i=>`<span class="${i.hit?'hit':''}">${esc(i.s)}</span>`).join('')}</div>`:'';
+function lageText(x){
+  if(!x.cx?.it.length)return'';const o=x.m[0]?.o.find(o=>o.side==='h'),d=x.m.flatMap(m=>m.o).filter(o=>o.p0).sort((a,b)=>Math.abs(b.pm-b.p0)-Math.abs(a.pm-a.p0))[0];
+  return`<p><b>Aktuelle Lage</b></p>${x.cx.it.map(i=>`<p><b>${esc(i.s)}</b><br>${esc(i.d)}</p>`).join('')}${d?`<p class="mu">Größte Wirkung im Modell: ${esc(betName(x,d))} ${pc(d.p0)} → ${pc(d.pm)}.</p>`:''}`;
+}
+// Chancen sichtbar machen: Balken je Markt, der Favorit leuchtet
+const strip=m=>{const t=m.o.reduce((s,o)=>s+(o.pc||0),0),top=Math.max(...m.o.map(o=>o.pc||0));return t?`<div class="strip" aria-hidden="true">${m.o.map(o=>`<i class="${o.pc===top?'top':''}" style="flex:${(o.pc/t).toFixed(3)}"></i>`).join('')}</div>`:''};
 
 /* ---------- Quoten ---------- */
 /* Analysemodell: Marge jedes Anbieters herausrechnen, die übrigen Anbieter mitteln und mit der angebotenen Quote vergleichen. */
@@ -309,9 +383,9 @@ function demoMarkets(f,l){ // berechnete Quoten aus Tabellenstärke, mit 6 % Mar
 }
 function games(id){
   const l=L(id),c=cache[id]||{},now=Date.now();
-  if(key){const gs=(c.odds||[]).map(e=>({id:e.id,t:Date.parse(e.commence_time),h:e.home_team,a:e.away_team,l:id,m:realMarkets(e,l)})).map(g=>({...g,rd:findFix(g,c.fix||[])?.rd||null})).filter(g=>g.t>now&&g.m.length).sort((a,b)=>a.t-b.t);
+  if(key){const gs=(c.odds||[]).map(e=>({id:e.id,t:Date.parse(e.commence_time),h:e.home_team,a:e.away_team,l:id,m:realMarkets(e,l)})).map(g=>{const f=findFix(g,c.fix||[]);return{...g,rd:f?.rd||null,fx:f?.id,v:f?.v,tbd:f?.tbd}}).filter(g=>g.t>now&&g.m.length).sort((a,b)=>a.t-b.t);
     return addProb(gs.some(g=>g.rd)?gs:gs.map(g=>({...g,rd:weekOf(g.t)})),id)} // ohne Spieltag nach Kalenderwoche gruppieren
-  return addProb((c.fix||[]).filter(f=>f.t>now&&f.state==='pre'&&!/POSTPONED|CANCEL/.test(f.st)).map(f=>({id:f.id,t:f.t,h:f.h,a:f.a,tbd:f.tbd,rd:f.rd,l:id,m:demoMarkets(f,l)})),id);
+  return addProb((c.fix||[]).filter(f=>f.t>now&&f.state==='pre'&&!/POSTPONED|CANCEL/.test(f.st)).map(f=>({id:f.id,fx:f.id,v:f.v,t:f.t,h:f.h,a:f.a,tbd:f.tbd,rd:f.rd,l:id,m:demoMarkets(f,l)})),id);
 }
 function syncSlip(){ // Quoten im Wettschein nachziehen, weggefallene Tipps entfernen
   sel=sel.map(s=>{const g=games(s.l).find(g=>g.id===s.id),o=g?.m.flatMap(m=>m.o).find(o=>o.k===s.k);return o?{...s,...o}:null}).filter(Boolean);
@@ -369,7 +443,7 @@ function vGames(){
     ${t.all?`<div style="margin-top:6px"><span class="won">▲ ${t.good} mit Vorteil</span> · <span class="lost">▼ ${t.bad} sehr schlecht</span> <span class="mu">von ${t.all} Tipps</span></div>${t.good?'':'<div class="mu">Kein Vorteil ist der Normalfall: Anbieter rechnen ihre Marge in jede Quote ein.</div>'}`:'<div class="mu">Zu wenige Anbieter für einen Vergleich.</div>'}
     <details data-x="model" ${openWhy.has('model')?'open':''}><summary>So rechnet das Modell</summary><p>Jede Quote enthält eine versteckte Marge. Das Modell rechnet sie bei allen Anbietern heraus und mittelt, wie wahrscheinlich der Markt einen Ausgang findet. Pinnacle zählt dabei dreifach, weil der Anbieter mit sehr kleiner Marge arbeitet. Danach vergleicht es diesen fairen Wert mit deiner Quote.</p><p><b class="won">▲ Grün:</b> mindestens 2 % besser als fair. <b class="lost">▼ Rot:</b> mindestens 10 % schlechter. Ohne Farbe liegt alles dazwischen.</p><p><b>Tipp des Spieltags:</b> die Wette mit dem höchsten durchschnittlichen Rückfluss der Runde. Tipps unter 20 % Chance sind ausgenommen, weil dort die Schätzung zu unsicher ist.</p><p>Das ist ein Preisvergleich, keine Vorhersage. Auch eine grüne Wette mit 40 % Chance geht in 6 von 10 Fällen verloren. Kleine Vorteile können Zufall sein und zeigen sich, wenn überhaupt, erst nach Hunderten Wetten.</p></details></div>`}
   h+=modelCard();
-  return h+byDay(list,x=>`<div class="card"><div class="mu">${x.tbd?'Uhrzeit offen':clock(x.t)+' Uhr'}</div><div class="teams">${esc(de(x.h))} – ${esc(de(x.a))}</div>${x.m.map(m=>`<div class="mk"><div class="mu">${m.title}</div><div class="odds">${m.o.map(o=>`<button data-a="pick" data-g="${esc(x.id)}" data-v="${o.k}" class="${o.lv||''} ${sel.some(s=>s.id===x.id&&s.k===o.k)?'on':''}"><span>${esc(o.lab)}</span><b>${dec(o.q)}</b>${key?`<span>${esc(o.b.replace(' (DE)',''))}</span>`:''}${o.pc?`<span class="ch">Chance ${pc(o.pc)}</span>`:''}${o.lv?`<span class="fl">${flag(o)}</span>`:''}</button>`).join('')}</div></div>`).join('')}${(f=>f.length?`<details data-x="${esc(x.id)}" ${openWhy.has(x.id)?'open':''}><summary>Warum markiert?</summary>${f.map(o=>`<p><b class="${o.lv==='good'?'won':o.lv==='bad'?'lost':''}">${esc(o.mt)}: ${esc(o.lab)}</b><br>${esc(why(o))}</p>`).join('')}</details>`:'')(x.m.flatMap(m=>m.o).filter(o=>o.lv))}${probTable(x)}</div>`,key?q=>tipCard(g.filter(x=>x.rd===q)):null);
+  return h+byDay(list,x=>`<div class="card"><div class="mu">${x.tbd?'Uhrzeit offen':clock(x.t)+' Uhr'}</div><div class="teams">${esc(de(x.h))} – ${esc(de(x.a))}</div>${pills(x)}${x.m.map(m=>`<div class="mk"><div class="mu">${m.title}${m.o.some(o=>o.pc)?' · Chance in %':''}</div>${strip(m)}<div class="odds">${m.o.map(o=>`<button data-a="pick" data-g="${esc(x.id)}" data-v="${o.k}" class="${o.lv||''} ${sel.some(s=>s.id===x.id&&s.k===o.k)?'on':''}"><span>${esc(o.lab)}</span>${o.pc?`<b class="ch ${o.pc===Math.max(...m.o.map(z=>z.pc))?'top':''}">${pc(o.pc)}</b><span class="qt">Quote <b>${dec(o.q)}</b></span>`:`<b>${dec(o.q)}</b>`}${key?`<span>${esc(o.b.replace(' (DE)',''))}</span>`:''}${o.lv?`<span class="fl">${flag(o)}</span>`:''}</button>`).join('')}</div></div>`).join('')}${(f=>f.length?`<details data-x="${esc(x.id)}" ${openWhy.has(x.id)?'open':''}><summary>Warum markiert?</summary>${f.map(o=>`<p><b class="${o.lv==='good'?'won':o.lv==='bad'?'lost':''}">${esc(o.mt)}: ${esc(o.lab)}</b><br>${esc(why(o))}</p>`).join('')}</details>`:'')(x.m.flatMap(m=>m.o).filter(o=>o.lv))}${probTable(x)}</div>`,key?q=>tipCard(g.filter(x=>x.rd===q)):null);
 }
 function vTable(){
   const l=L(lg),t=cache[lg]?.tab;if(!t?.length)return chips()+`<div class="card">${busy?'Lade Tabelle …':'Tabelle nicht verfügbar. <button data-a="reload">Erneut versuchen</button>'}</div>`;
@@ -406,7 +480,7 @@ function render(){
   const q=sel.reduce((x,s)=>x*s.q,1);$('#bar').hidden=!sel.length||tab!=='games';$('#bar').innerHTML=`<span>Wettschein (${sel.length})</span><span>Quote ${dec(q)}</span>`;
 }
 function calc(){const s=Math.round(num(stake)*100),fee=Math.round(s*acc.fee/100);return{s,fee,win:Math.round(s*sel.reduce((x,y)=>x*y.q,1))}}
-function sums(){const c=calc(),ok=c.s>0;$('#sum').innerHTML=ok?`${c.fee?`Gebühr ${eur(c.fee)}<br>`:''}Abbuchung ${eur(c.s+c.fee)}<br><b>Mögliche Auszahlung ${eur(c.win)}</b>${sel.every(x=>x.p&&x.lv!=='sus')?`<br><span class="mu">Rechnerisch kommen im Schnitt ${pc(sel.reduce((x,y)=>x*y.p*y.q,1)/(1+acc.fee/100))} der Abbuchung zurück.</span>`:''}${sel.every(x=>x.pc)?`<br><span class="mu">Geschätzte Gewinnchance: ${pc(sel.reduce((x,y)=>x*y.pc,1))}</span>`:''}`:'Bitte einen gültigen Einsatz eingeben.';
+function sums(){const c=calc(),ok=c.s>0;$('#sum').innerHTML=ok?`${c.fee?`Gebühr ${eur(c.fee)}<br>`:''}Abbuchung ${eur(c.s+c.fee)}<br><b>Mögliche Auszahlung ${eur(c.win)}</b>${sel.every(x=>x.p&&x.lv!=='sus')?`<br><span class="mu">Rechnerisch kommen im Schnitt ${pc(sel.reduce((x,y)=>x*y.p*y.q,1)/(1+acc.fee/100))} der Abbuchung zurück.</span>`:''}${sel.every(x=>x.pc)?(c=>`<span class="win">Geschätzte Gewinnchance <b>${pc(c)}</b><span class="strip"><i class="top" style="flex:${c.toFixed(3)}"></i><i style="flex:${(1-c).toFixed(3)}"></i></span></span>`)(sel.reduce((x,y)=>x*y.pc,1)):''}`:'Bitte einen gültigen Einsatz eingeben.';
   const p=$('#place');p.disabled=acc.on&&(!ok||c.s+c.fee>acc.bal);p.textContent=!acc.on?'Spiel starten und Kontostand sperren':ok&&c.s+c.fee>acc.bal?'Kontostand reicht nicht':'Spielgeld-Wette platzieren'}
 function slip(){
   if(!sel.length){$('#slip').close();return render()}
