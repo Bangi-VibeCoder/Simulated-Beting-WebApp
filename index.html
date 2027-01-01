@@ -35,7 +35,7 @@ label{display:block;font-size:14px;color:var(--mu);margin:10px 0 4px}input,selec
 #bar{position:fixed;z-index:6;left:16px;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));max-width:608px;margin:auto;display:flex;justify-content:space-between}
 dialog{border:0;color:inherit;background:var(--s1);width:100%;max-width:640px;margin:auto auto 0;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:88dvh;overflow:auto}dialog::backdrop{background:#000a}
 .odds .good:not(.on){background:#1c5c41;border-color:#7fd6a5}.odds .bad:not(.on){background:#4b2427;border-color:#d0645a}.odds .sus:not(.on){border-style:dashed;border-color:var(--li)}.odds .good:not(.on) span{color:#d8f3e5}.odds .bad:not(.on) span{color:#f6cfca}.odds .fl{font-weight:700}
-details{margin-top:10px;font-size:14px}summary{cursor:pointer;color:var(--gr);padding:10px 0;min-height:44px}details p{margin:0 0 10px}.tip{border:2px solid var(--li);margin-top:20px}.won{color:var(--ok)}.lost{color:var(--no)}.void{color:var(--mu)}.leg{border-top:1px solid var(--s2);padding:9px 0}.x{min-width:44px;background:none}
+.odds .ch{color:var(--tx)}.odds .on .ch{color:#231a00}.pt td:nth-child(n),.pt th:nth-child(n){text-align:right;width:auto}.pt td:first-child,.pt th:first-child{text-align:left;width:46%}details+details{margin-top:0}details{margin-top:10px;font-size:14px}summary{cursor:pointer;color:var(--gr);padding:10px 0;min-height:44px}details p{margin:0 0 10px}.tip{border:2px solid var(--li);margin-top:20px}.won{color:var(--ok)}.lost{color:var(--no)}.void{color:var(--mu)}.leg{border-top:1px solid var(--s2);padding:9px 0}.x{min-width:44px;background:none}
 #toast{position:fixed;z-index:9;left:16px;right:16px;top:calc(env(safe-area-inset-top) + 70px);max-width:560px;margin:auto;background:var(--tx);color:var(--bg);padding:12px 14px;border-radius:12px;font-size:15px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid b{display:block;font-size:19px;font-variant-numeric:tabular-nums}a{color:var(--gr)}
 </style></head><body>
@@ -55,7 +55,7 @@ const LEAGUES=[
  {id:'epl',n:'Premier League',o:'soccer_epl',e:'soccer/eng.1'},
  {id:'nfl',n:'NFL',o:'americanfootball_nfl',e:'football/nfl',nfl:true}];
 const BOOKS={best:'Beste Quote',tipico_de:'Tipico',bwin_de:'bwin',betano_de:'Betano',interwetten_de:'Interwetten',winamax_de:'Winamax',merkurbets_de:'Merkur Bets'};
-const VERSION=10,H=36e5,$=s=>document.querySelector(s);
+const VERSION=11,H=36e5,$=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const eur=c=>(c/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
 // Deutsche Vereinsnamen, nur für Anzeige und Ergebnis-Abgleich. Gespeichert bleibt der Originalname der Datenquelle.
@@ -133,7 +133,7 @@ async function fetchTable(l){
     .sort((a,b)=>l.nfl?b.pct-a.pct||a.r-b.r:a.r-b.r)}));
 }
 async function refresh(force){
-  const l=L(lg),c=cache[l.id]??={};
+  const l=L(lg),c=cache[l.id]??={};learn(l);
   if(busy||(!force&&c.at&&Date.now()-c.at<10*6e4))return;
   busy=true;render();
   const[f,t,md]=await Promise.allSettled([fetchFixtures(l,Date.now()-8*24*H,Date.now()+21*24*H),fetchTable(l),matchdays(l,c)]);
@@ -142,7 +142,7 @@ async function refresh(force){
   save('cache',cache);busy=false;await settle();render();
 }
 async function loadOdds(){
-  const l=L(lg);if(!key||busy)return;busy=true;render();
+  const l=L(lg);if(!key||busy)return;busy=true;render();learn(l,true);
   try{
     const m=l.nfl?'h2h,spreads,totals':'h2h,totals';
     const url=q=>`https://api.the-odds-api.com/v4/sports/${l.o}/odds/?${q}&markets=${m}&oddsFormat=decimal&apiKey=${encodeURIComponent(key)}`;
@@ -153,6 +153,91 @@ async function loadOdds(){
     save('cache',cache);syncSlip();const good=tally(games(l.id)).good;toast(data.length?`${data.length} Spiele geladen, ${good===1?'1 Vorteil':good+' Vorteile'} gefunden`:'Für diese Liga gibt es gerade keine Quoten.');
   }catch(e){toast(e.status===401?'API-Key ungültig oder Monatskontingent verbraucht.':e.status===429?'Zu viele Anfragen. Kurz warten.':e.status===404||e.status===422?'Diese Liga liefert gerade keine Quoten.':'Quoten nicht erreichbar. Internetverbindung prüfen.')}
   busy=false;render();
+}
+
+/* ---------- Statistik-Modell ----------
+   Fußball: Poisson-Modell mit Angriffs-/Abwehrstärke, Heimvorteil, Zeitgewichtung und Dixon-Coles-Korrektur.
+   NFL: Punkte-Modell (Angriff/Abwehr/Heimvorteil, geschrumpfte Schätzung) mit normalverteilter Punktdifferenz.
+   Gelernt wird auf dem Gerät aus der laufenden und der vorigen Saison. */
+const DAY=864e5,SD=13.5,models={},hists={};let learning=null;
+const halfLife=nfl=>nfl?240:365;
+function fitGoals(R,now){
+  const ix=new Map(),id=n=>ix.get(n)??(ix.set(n,ix.size),ix.size-1),G=R.map(([d,h,a,x,y])=>[id(h),id(a),x,y,Math.pow(.5,(now-d)/halfLife(0))]),n=ix.size,k=14;
+  const at=Array(n).fill(0),df=Array(n).fill(0),eff=Array(n).fill(0);let sw=0,sx=0,sy=0;
+  for(const[h,a,x,y,w]of G){eff[h]+=w;eff[a]+=w;sw+=w;sx+=w*x;sy+=w*y}
+  let mu=Math.log((sy+.1)/sw),ho=Math.log((sx+.1)/(sy+.1));
+  for(let i=0;i<25;i++){
+    let g1=0,h1=0,g2=0,h2=0;for(const[h,a,x,y,w]of G){const p=Math.exp(mu+ho+at[h]+df[a]),q=Math.exp(mu+at[a]+df[h]);g1+=w*(x+y-p-q);h1+=w*(p+q);g2+=w*(x-p);h2+=w*p}
+    mu+=g1/h1;ho+=(g2-h2*g1/h1)/h2;
+    for(const v of[at,df]){const g=v.map(t=>-k*t),H=Array(n).fill(k);
+      for(const[h,a,x,y,w]of G){const p=Math.exp(mu+ho+at[h]+df[a]),q=Math.exp(mu+at[a]+df[h]),A=v===at?h:a,B=v===at?a:h;g[A]+=w*(x-p);H[A]+=w*p;g[B]+=w*(y-q);H[B]+=w*q}
+      for(let j=0;j<n;j++)v[j]+=g[j]/H[j]}
+  }
+  let rho=0,best=-1e9;for(let t=-.2;t<=.1;t+=.02){let l=0;for(const[h,a,x,y,w]of G)if(x<2&&y<2)l+=w*Math.log(Math.max(.01,tau(x,y,Math.exp(mu+ho+at[h]+df[a]),Math.exp(mu+at[a]+df[h]),t)));if(l>best){best=l;rho=t}}
+  return{ix,eff,rho,mean:(h,a)=>[Math.exp(mu+ho+at[h]+df[a]),Math.exp(mu+at[a]+df[h])]};
+}
+const tau=(x,y,l,m,r)=>x===0&&y===0?1-l*m*r:x===0&&y===1?1+l*r:x===1&&y===0?1+m*r:x===1&&y===1?1-r:1;
+function fitPoints(R,now){
+  const ix=new Map(),id=n=>ix.get(n)??(ix.set(n,ix.size),ix.size-1),G=R.map(([d,h,a,x,y])=>[id(h),id(a),x,y,Math.pow(.5,(now-d)/halfLife(1))]),n=ix.size,k=5.6;
+  const of=Array(n).fill(0),df=Array(n).fill(0),eff=Array(n).fill(0);let sw=0,mu=0,hf=0;for(const[h,a,,,w]of G){eff[h]+=w;eff[a]+=w;sw+=w}
+  for(let i=0;i<40;i++){
+    let m=0,f=0;for(const[h,a,x,y,w]of G){m+=w*(x+y-of[h]-df[a]-of[a]-df[h])/2;f+=w*(x-y-of[h]-df[a]+of[a]+df[h])}mu=m/sw;hf=f/(sw+5);
+    for(const v of[of,df]){const g=Array(n).fill(0),W=Array(n).fill(k);for(const[h,a,x,y,w]of G){const A=v===of?h:a,B=v===of?a:h;g[A]+=w*(x-mu-hf/2-(v===of?df[a]:of[h]));W[A]+=w;g[B]+=w*(y-mu+hf/2-(v===of?df[h]:of[a]));W[B]+=w}for(let j=0;j<n;j++)v[j]=g[j]/W[j]}
+  }
+  return{ix,eff,mean:(h,a)=>[mu+hf/2+of[h]+df[a],mu-hf/2+of[a]+df[h]]};
+}
+function forecast(M,nfl,hn,an){ // Erwartung und Wahrscheinlichkeitsfunktion für ein Spiel
+  const find=n=>{if(M.ix.has(n))return M.ix.get(n);const c=[...M.ix].map(([k,i])=>[sim(de(k),de(n)),i]).filter(x=>x[0]>.5).sort((a,b)=>b[0]-a[0]);return c.length&&(c.length===1||c[0][0]>c[1][0])?c[0][1]:undefined};
+  const h=find(hn),a=find(an);if(h===undefined||a===undefined||h===a)return null;const[x,y]=M.mean(h,a),eff=Math.min(M.eff[h],M.eff[a]);
+  if(nfl){const over=(mean,pt)=>{if(Number.isInteger(pt)){const p=phi((mean-pt-.5)/SD),q=phi((pt-.5-mean)/SD);return p/(p+q)}return phi((mean-pt)/SD)};
+    return{x,y,eff,p:o=>o.m==='w'?(o.side==='h'?phi((x-y)/SD):phi((y-x)/SD)):o.m==='s'?over(o.side==='h'?x-y:y-x,-o.pt):o.side==='o'?over(x+y,o.pt):1-over(x+y,o.pt)}}
+  const P=(l)=>{const v=[Math.exp(-l)];for(let i=1;i<13;i++)v.push(v[i-1]*l/i);return v},ph=P(x),pa=P(y),sum=f=>{let t=0,z=0;for(let i=0;i<13;i++)for(let j=0;j<13;j++){const q=ph[i]*pa[j]*tau(i,j,x,y,M.rho),r=f(i,j);if(r===null)continue;z+=q;if(r)t+=q}return t/z};
+  const line=(v,c)=>v===c?null:v>c;
+  return{x,y,eff,p:o=>sum(o.m==='w'?(i,j)=>o.side==='h'?i>j:o.side==='a'?j>i:i===j:o.m==='s'?(i,j)=>line(o.side==='h'?i-j:j-i,-o.pt):(i,j)=>{const t=line(i+j,o.pt);return t===null?null:o.side==='o'?t:!t})};
+}
+function backtest(R,nfl){ // Ehrlicher Test: jede Woche nur mit dem Wissen von davor vorhersagen
+  const fit=nfl?fitPoints:fitGoals,from=Math.max(80,R.length-150),T={n:0,ll:0,l0:0,hit:0,fp:0};let M=null,end=-1,base;
+  for(let i=from;i<R.length;i++){const[d,h,a,x,y]=R[i];
+    if(d>=end){const tr=R.filter(g=>g[0]<d);if(tr.length<60)continue;M=fit(tr,d);end=d+7;const c=[0,0,0];tr.forEach(g=>c[g[3]>g[4]?0:g[3]<g[4]?2:1]++);base=c.map(v=>(v+1)/(tr.length+3))}
+    if(nfl&&x===y||!M)continue;const f=forecast(M,nfl,h,a);if(!f)continue;
+    const p=(nfl?['h','a']:['h','d','a']).map(s=>f.p({m:'w',side:s})),r=x>y?0:x<y?p.length-1:1,b=nfl?[base[0]/(base[0]+base[2]),base[2]/(base[0]+base[2])]:base,top=p.indexOf(Math.max(...p));
+    T.n++;T.ll-=Math.log(p[r]);T.l0-=Math.log(b[r]);T.hit+=top===r;T.fp+=p[top]}
+  return T.n>=30?{n:T.n,skill:1-T.ll/T.l0,hit:T.hit/T.n,fp:T.fp/T.n}:null;
+}
+function buildModel(l,h){
+  const R=Object.values(h.m).flatMap(x=>x.g).sort((a,b)=>a[0]-b[0]);if(R.length<60)return null;
+  return{...(l.nfl?fitPoints:fitGoals)(R,Date.now()/DAY),n:R.length,at:h.at,bt:backtest(R,!!l.nfl)};
+}
+function histMonths(l){const y=seasonNow(),out=[],d=new Date(Date.UTC(y-1,l.nfl?8:7,1));for(;d<=Date.now();d.setUTCMonth(d.getUTCMonth()+1)){const m=d.getUTCMonth();if(l.nfl?m<2||m>7:m!==5&&m!==6)out.push(+d)}return out}
+async function learn(l,force){
+  if(learning)return;learning=l.id;
+  try{
+    const h=hists[l.id]??=load('h.'+l.id,{m:{}}),ms=histMonths(l),now=Date.now(),end=t=>{const d=new Date(t);return d.setUTCMonth(d.getUTCMonth()+1)};
+    for(const k of Object.keys(h.m))if(!ms.includes(+k))delete h.m[k];
+    if(!models[l.id]&&Object.keys(h.m).length){await new Promise(r=>setTimeout(r,30));models[l.id]=buildModel(l,h);render()}
+    const todo=ms.filter(t=>{const x=h.m[t];return!x||x.at<end(t)+3*DAY&&now-x.at>(force?5*6e4:6*H)});if(!todo.length)return;
+    if(!models[l.id])render();let ok=0;
+    for(let i=0;i<todo.length;i+=3)await Promise.all(todo.slice(i,i+3).map(async t=>{try{
+      const f=await fetchFixtures(l,t,end(t)-1);ok++;
+      h.m[t]={at:now,g:f.filter(x=>x.done&&Number.isFinite(x.hs)&&Number.isFinite(x.as)&&!/AET|PEN|POSTPONED|CANCEL|ABANDON|FORFEIT/.test(x.st)&&!/Preseason|Pro Bowl/.test(x.rd||'')).map(x=>[Math.round(x.t/DAY*100)/100,x.h,x.a,x.hs,x.as])}}catch{}}));
+    if(ok){h.at=now;save('h.'+l.id,h);models[l.id]=buildModel(l,h);syncSlip()}
+  }finally{learning=null;render();if(lg!==l.id&&!models[lg])learn(L(lg))}
+}
+// Modell und Markt mischen: Der Markt ist meist genauer, darum bekommt das Modell höchstens 30 % Gewicht.
+function addProb(gs,id){
+  const M=models[id],l=L(id);
+  return gs.map(g=>{const f=M&&forecast(M,!!l.nfl,g.h,g.a),w=f?(M.bt?.skill>0?.3:.1)*f.eff/(f.eff+6):0;
+    return{...g,fc:f?{x:f.x,y:f.y,eff:f.eff}:null,m:g.m.map(m=>({...m,o:m.o.map(o=>{const pm=f?f.p(o):0;return{...o,pm,pc:o.p?(pm?w*pm+(1-w)*o.p:o.p):pm}})}))}});
+}
+function probTable(x){
+  if(!x.fc)return'';const nfl=L(x.l).nfl,id=x.id+'#p',mk=x.m.some(m=>m.o.some(o=>o.p)),e=x.fc.eff;
+  return`<details data-x="${esc(id)}" ${openWhy.has(id)?'open':''}><summary>Wahrscheinlichkeiten</summary><table class="pt"><tr><th>Tipp</th><th>Modell</th>${mk?'<th>Markt</th><th>Mischung</th>':''}</tr>${x.m.flatMap(m=>m.o).map(o=>`<tr><td>${esc(betName(x,o))}</td><td>${pc(o.pm)}</td>${mk?`<td>${o.p?pc(o.p):'–'}</td><td><b>${pc(o.pc)}</b></td>`:''}</tr>`).join('')}</table><p class="mu" style="margin-top:8px">Das Modell erwartet im Schnitt ${dec(x.fc.x,nfl?0:1)} : ${dec(x.fc.y,nfl?0:1)} ${nfl?'Punkte':'Tore'}. Datenlage: ${e>=12?'gut':e>=6?'mittel':'dünn, Werte nur grob'}.</p></details>`;
+}
+function modelCard(){
+  const M=models[lg],b=M?.bt,nfl=L(lg).nfl;
+  if(!M)return learning?'<div class="card"><b>Statistik-Modell</b><div class="mu">Lernt gerade aus dieser und der letzten Saison. Das dauert beim ersten Mal etwas.</div></div>':'<div class="card"><b>Statistik-Modell</b><div class="mu">Noch zu wenige Spieldaten für diese Liga. <button data-a="relearn">Erneut laden</button></div></div>';
+  return`<div class="card"><b>Statistik-Modell</b><div class="mu">${learning===lg?'Aktualisiert sich gerade …':`Gelernt aus ${M.n} Spielen, Stand ${stamp(M.at)}`}</div><details data-x="stat" ${openWhy.has('stat')?'open':''}><summary>Wie gut ist es?</summary>${b?`<p><b>Selbsttest:</b> Für die letzten ${b.n} Spiele hat das Modell jeweils nur gewusst, was vorher bekannt war. Sein Favorit gewann in ${pc(b.hit)} der Fälle, erwartet hatte es ${pc(b.fp)}. Verglichen mit bloßen Durchschnittswerten war es ${b.skill>0?pc(b.skill,1)+' genauer':'nicht genauer und zählt deshalb kaum'}.</p>`:'<p>Für einen Selbsttest gibt es noch zu wenige Spiele.</p>'}
+  <p><b>Was einfließt:</b> ${nfl?'erzielte und kassierte Punkte':'erzielte und kassierte Tore'} jedes Teams, Stärke der Gegner und Heimvorteil. Aktuelle Spiele zählen mehr als alte.</p><p><b>„Chance“ an jeder Quote:</b> eine Mischung aus Modell und Markt. Der Markt zählt mindestens 70 %, weil Quoten erfahrungsgemäß genauer sind als reine Statistik. Ohne echte Quoten zählt nur das Modell.</p><p>Das Modell kennt keine Verletzungen, Aufstellungen, Transfers oder das Wetter. Alle Werte sind Schätzungen. 60 % Chance heißt auch: 4 von 10 Mal geht es schief.</p></details></div>`;
 }
 
 /* ---------- Quoten ---------- */
@@ -172,7 +257,7 @@ function rate(refs,i,q,book){
   return{p,ev,n:o.length,lv:ev>SUS?'sus':ev>=GOOD&&p>=.08?'good':ev<=BAD?'bad':''};
 }
 const tally=gs=>{const t={good:0,bad:0,all:0};gs.forEach(g=>g.m.forEach(m=>m.o.forEach(o=>{if(o.p){t.all++;if(t[o.lv]!==undefined)t[o.lv]++}})));return t};
-const pc=(x,d=0)=>dec(x*100,d)+' %',flag=o=>o.lv==='good'?`▲ +${pc(o.ev,1)}`:o.lv==='bad'?`▼ −${pc(-o.ev,1)}`:'? unplausibel';
+const pc=(x,d=0)=>dec(x*100,d)+'\u00a0%',flag=o=>o.lv==='good'?`▲ +${pc(o.ev,1)}`:o.lv==='bad'?`▼ −${pc(-o.ev,1)}`:'? unplausibel';
 function why(o){
   const fee=acc.fee?' (Gebühr eingerechnet)':'',base=`Die ${o.n} anderen Anbieter sehen die Chance im Schnitt bei ${pc(o.p)}. Fair wäre damit eine Quote von ${dec((1+acc.fee/100)/o.p)}${fee}. ${o.b.replace(' (DE)','')} zahlt ${dec(o.q)}`;
   if(o.lv==='sus')return base+'. Das ist so viel mehr, dass die Quote vermutlich veraltet oder ein Fehler ist. Nicht als Vorteil werten.';
@@ -186,7 +271,7 @@ function tipCard(gs){
   const b=bestOf(gs);if(!b)return'';const{g,o,n}=b,l=L(g.l),on=sel.some(s=>s.id===g.id&&s.k===o.k),miss=Math.min(9,Math.max(1,Math.round((1-o.p)*10))),back=eur(Math.round(1000*(1+o.ev)));
   const txt=o.ev>=GOOD?`Echter Rechenvorteil von ${pc(o.ev,1)}: Die Quote liegt über dem fairen Wert ${dec((1+acc.fee/100)/o.p)}.`:o.ev>=0?'Praktisch fair: Hier zahlst du so gut wie keine Marge.':'Kein echter Vorteil, aber der kleinste Nachteil dieser Runde. Nicht zu wetten wäre rechnerisch besser.';
   return`<div class="card tip"><div class="mu"><b>${l.nfl?'Tipp der Woche':/^bl/.test(g.l)?'Tipp des Spieltags':'Tipp der Runde'}</b> · bester von ${n}</div><div class="row sp" style="margin-top:4px"><b style="font-size:18px">${esc(betName(g,o))}</b><b style="font-size:22px">${dec(o.q)}</b></div><div class="mu">${esc(de(g.h))} – ${esc(de(g.a))} · ${esc(o.b.replace(' (DE)',''))}</div>
-  <p style="margin:10px 0">${txt} Von 10 € kommen im Schnitt ${back} zurück. Die Chance liegt bei ${pc(o.p)}, die Wette geht also in etwa ${miss} von 10 Fällen verloren.</p><button data-a="pick" data-g="${esc(g.id)}" data-v="${o.k}" class="${on?'':'pri'}" style="width:100%">${on?'✓ Auf dem Wettschein (entfernen)':'Auf den Wettschein'}</button></div>`;
+  <p style="margin:10px 0">${txt} Von 10 € kommen im Schnitt ${back} zurück. Die Chance liegt laut Markt bei ${pc(o.p)}${o.pm?`, laut Statistik-Modell bei ${pc(o.pm)}`:''}. Sie geht also in etwa ${miss} von 10 Fällen verloren.</p><button data-a="pick" data-g="${esc(g.id)}" data-v="${o.k}" class="${on?'':'pri'}" style="width:100%">${on?'✓ Auf dem Wettschein (entfernen)':'Auf den Wettschein'}</button></div>`;
 }
 const weekOf=t=>{const d=new Date(t);d.setDate(d.getDate()-(d.getDay()+6)%7);return'Woche ab '+d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})};
 let onlyGood=false;const openWhy=new Set();
@@ -225,8 +310,8 @@ function demoMarkets(f,l){ // berechnete Quoten aus Tabellenstärke, mit 6 % Mar
 function games(id){
   const l=L(id),c=cache[id]||{},now=Date.now();
   if(key){const gs=(c.odds||[]).map(e=>({id:e.id,t:Date.parse(e.commence_time),h:e.home_team,a:e.away_team,l:id,m:realMarkets(e,l)})).map(g=>({...g,rd:findFix(g,c.fix||[])?.rd||null})).filter(g=>g.t>now&&g.m.length).sort((a,b)=>a.t-b.t);
-    return gs.some(g=>g.rd)?gs:gs.map(g=>({...g,rd:weekOf(g.t)}))} // ohne Spieltag nach Kalenderwoche gruppieren
-  return(c.fix||[]).filter(f=>f.t>now&&f.state==='pre'&&!/POSTPONED|CANCEL/.test(f.st)).map(f=>({id:f.id,t:f.t,h:f.h,a:f.a,tbd:f.tbd,rd:f.rd,l:id,m:demoMarkets(f,l)}));
+    return addProb(gs.some(g=>g.rd)?gs:gs.map(g=>({...g,rd:weekOf(g.t)})),id)} // ohne Spieltag nach Kalenderwoche gruppieren
+  return addProb((c.fix||[]).filter(f=>f.t>now&&f.state==='pre'&&!/POSTPONED|CANCEL/.test(f.st)).map(f=>({id:f.id,t:f.t,h:f.h,a:f.a,tbd:f.tbd,rd:f.rd,l:id,m:demoMarkets(f,l)})),id);
 }
 function syncSlip(){ // Quoten im Wettschein nachziehen, weggefallene Tipps entfernen
   sel=sel.map(s=>{const g=games(s.l).find(g=>g.id===s.id),o=g?.m.flatMap(m=>m.o).find(o=>o.k===s.k);return o?{...s,...o}:null}).filter(Boolean);
@@ -283,7 +368,8 @@ function vGames(){
     h+=`<div class="card"><div class="row sp"><b>Quoten-Analyse</b>${t.good?`<button class="chip ${onlyGood?'on':''}" data-a="onlyGood" aria-pressed="${onlyGood}">Nur Vorteile</button>`:''}</div>
     ${t.all?`<div style="margin-top:6px"><span class="won">▲ ${t.good} mit Vorteil</span> · <span class="lost">▼ ${t.bad} sehr schlecht</span> <span class="mu">von ${t.all} Tipps</span></div>${t.good?'':'<div class="mu">Kein Vorteil ist der Normalfall: Anbieter rechnen ihre Marge in jede Quote ein.</div>'}`:'<div class="mu">Zu wenige Anbieter für einen Vergleich.</div>'}
     <details data-x="model" ${openWhy.has('model')?'open':''}><summary>So rechnet das Modell</summary><p>Jede Quote enthält eine versteckte Marge. Das Modell rechnet sie bei allen Anbietern heraus und mittelt, wie wahrscheinlich der Markt einen Ausgang findet. Pinnacle zählt dabei dreifach, weil der Anbieter mit sehr kleiner Marge arbeitet. Danach vergleicht es diesen fairen Wert mit deiner Quote.</p><p><b class="won">▲ Grün:</b> mindestens 2 % besser als fair. <b class="lost">▼ Rot:</b> mindestens 10 % schlechter. Ohne Farbe liegt alles dazwischen.</p><p><b>Tipp des Spieltags:</b> die Wette mit dem höchsten durchschnittlichen Rückfluss der Runde. Tipps unter 20 % Chance sind ausgenommen, weil dort die Schätzung zu unsicher ist.</p><p>Das ist ein Preisvergleich, keine Vorhersage. Auch eine grüne Wette mit 40 % Chance geht in 6 von 10 Fällen verloren. Kleine Vorteile können Zufall sein und zeigen sich, wenn überhaupt, erst nach Hunderten Wetten.</p></details></div>`}
-  return h+byDay(list,x=>`<div class="card"><div class="mu">${x.tbd?'Uhrzeit offen':clock(x.t)+' Uhr'}</div><div class="teams">${esc(de(x.h))} – ${esc(de(x.a))}</div>${x.m.map(m=>`<div class="mk"><div class="mu">${m.title}</div><div class="odds">${m.o.map(o=>`<button data-a="pick" data-g="${esc(x.id)}" data-v="${o.k}" class="${o.lv||''} ${sel.some(s=>s.id===x.id&&s.k===o.k)?'on':''}"><span>${esc(o.lab)}</span><b>${dec(o.q)}</b>${key?`<span>${esc(o.b.replace(' (DE)',''))}</span>`:''}${o.lv?`<span class="fl">${flag(o)}</span>`:''}</button>`).join('')}</div></div>`).join('')}${(f=>f.length?`<details data-x="${esc(x.id)}" ${openWhy.has(x.id)?'open':''}><summary>Warum markiert?</summary>${f.map(o=>`<p><b class="${o.lv==='good'?'won':o.lv==='bad'?'lost':''}">${esc(o.mt)}: ${esc(o.lab)}</b><br>${esc(why(o))}</p>`).join('')}</details>`:'')(x.m.flatMap(m=>m.o).filter(o=>o.lv))}</div>`,key?q=>tipCard(g.filter(x=>x.rd===q)):null);
+  h+=modelCard();
+  return h+byDay(list,x=>`<div class="card"><div class="mu">${x.tbd?'Uhrzeit offen':clock(x.t)+' Uhr'}</div><div class="teams">${esc(de(x.h))} – ${esc(de(x.a))}</div>${x.m.map(m=>`<div class="mk"><div class="mu">${m.title}</div><div class="odds">${m.o.map(o=>`<button data-a="pick" data-g="${esc(x.id)}" data-v="${o.k}" class="${o.lv||''} ${sel.some(s=>s.id===x.id&&s.k===o.k)?'on':''}"><span>${esc(o.lab)}</span><b>${dec(o.q)}</b>${key?`<span>${esc(o.b.replace(' (DE)',''))}</span>`:''}${o.pc?`<span class="ch">Chance ${pc(o.pc)}</span>`:''}${o.lv?`<span class="fl">${flag(o)}</span>`:''}</button>`).join('')}</div></div>`).join('')}${(f=>f.length?`<details data-x="${esc(x.id)}" ${openWhy.has(x.id)?'open':''}><summary>Warum markiert?</summary>${f.map(o=>`<p><b class="${o.lv==='good'?'won':o.lv==='bad'?'lost':''}">${esc(o.mt)}: ${esc(o.lab)}</b><br>${esc(why(o))}</p>`).join('')}</details>`:'')(x.m.flatMap(m=>m.o).filter(o=>o.lv))}${probTable(x)}</div>`,key?q=>tipCard(g.filter(x=>x.rd===q)):null);
 }
 function vTable(){
   const l=L(lg),t=cache[lg]?.tab;if(!t?.length)return chips()+`<div class="card">${busy?'Lade Tabelle …':'Tabelle nicht verfügbar. <button data-a="reload">Erneut versuchen</button>'}</div>`;
@@ -293,7 +379,7 @@ const RES={open:'Offen',won:'Gewonnen',lost:'Verloren',void:'Storniert'};
 function vBets(){
   const list=bets.filter(b=>filter==='open'?b.res==='open':b.res!=='open');
   return`<div class="row" style="margin-bottom:12px"><button class="chip ${filter==='open'?'on':''}" data-a="filter" data-v="open">Offen</button><button class="chip ${filter!=='open'?'on':''}" data-a="filter" data-v="done">Ausgewertet</button><button class="chip" data-a="settle" style="margin-left:auto">Auswerten</button></div>`+
-  (list.map(b=>`<div class="card"><div class="row sp"><b>${b.legs.length>1?`Kombi mit ${b.legs.length} Tipps`:'Einzelwette'}</b><b class="${b.res}">${RES[b.res]}</b></div><div class="mu">${stamp(b.at)}</div>${b.legs.map((l,i)=>`<div class="leg"><div class="mu">${esc(de(l.h))} – ${esc(de(l.a))}${l.score?` · <b>${esc(l.score)}</b>`:` · ${stamp(l.t)}`}${l.rd?`<br>${esc(L(l.l).n)}, ${esc(l.rd)}`:''}</div><div class="row sp"><span>${esc(l.mt)}: ${esc(l.lab)}</span><b class="${l.res}">${dec(l.q)}</b></div>${l.res==='open'&&b.res==='open'&&l.t<Date.now()-3*H?`<div class="mu" style="margin-top:6px">Kein Ergebnis gefunden? Selbst eintragen:</div><div class="odds">${[['won','Gewonnen'],['lost','Verloren'],['void','Storno']].map(([v,n])=>`<button data-a="man" data-b="${b.id}" data-i="${i}" data-v="${v}">${n}</button>`).join('')}</div>`:''}</div>`).join('')}<div class="leg row sp"><span>Einsatz ${eur(b.stake)}${b.fee?`<br><span class="mu">zzgl. ${eur(b.fee)} Gebühr</span>`:''}</span><b>${b.res==='open'?'Möglich '+eur(Math.round(b.stake*b.legs.reduce((q,l)=>q*(l.res==='void'?1:l.q),1))):'Auszahlung '+eur(b.pay)}</b></div></div>`).join('')||`<div class="card" style="text-align:center">${TUFFI}${filter==='open'?'<b>Keine offenen Wetten.</b><div class="mu">Tuffi sprang am 21. Juli 1950 ohne langes Überlegen. Du darfst dir Zeit lassen.</div>':'<b>Noch keine ausgewerteten Wetten.</b><div class="mu">Sobald deine Spiele beendet sind, stehen sie hier.</div>'}</div>`);
+  (list.map(b=>`<div class="card"><div class="row sp"><b>${b.legs.length>1?`Kombi mit ${b.legs.length} Tipps`:'Einzelwette'}</b><b class="${b.res}">${RES[b.res]}</b></div><div class="mu">${stamp(b.at)}</div>${b.legs.map((l,i)=>`<div class="leg"><div class="mu">${esc(de(l.h))} – ${esc(de(l.a))}${l.score?` · <b>${esc(l.score)}</b>`:` · ${stamp(l.t)}`}${l.rd?`<br>${esc(L(l.l).n)}, ${esc(l.rd)}`:''}</div><div class="row sp"><span>${esc(l.mt)}: ${esc(l.lab)}</span><b class="${l.res}">${dec(l.q)}</b></div>${l.res==='open'&&b.res==='open'&&l.t<Date.now()-3*H?`<div class="mu" style="margin-top:6px">Kein Ergebnis gefunden? Selbst eintragen:</div><div class="odds">${[['won','Gewonnen'],['lost','Verloren'],['void','Storno']].map(([v,n])=>`<button data-a="man" data-b="${b.id}" data-i="${i}" data-v="${v}">${n}</button>`).join('')}</div>`:''}</div>`).join('')}<div class="leg row sp"><span>Einsatz ${eur(b.stake)}${b.fee?`<br><span class="mu">zzgl. ${eur(b.fee)} Gebühr</span>`:''}${b.legs.every(l=>l.pc>0)?`<br><span class="mu">Chance bei Abgabe ${pc(b.legs.reduce((x,l)=>x*l.pc,1))}</span>`:''}</span><b>${b.res==='open'?'Möglich '+eur(Math.round(b.stake*b.legs.reduce((q,l)=>q*(l.res==='void'?1:l.q),1))):'Auszahlung '+eur(b.pay)}</b></div></div>`).join('')||`<div class="card" style="text-align:center">${TUFFI}${filter==='open'?'<b>Keine offenen Wetten.</b><div class="mu">Tuffi sprang am 21. Juli 1950 ohne langes Überlegen. Du darfst dir Zeit lassen.</div>':'<b>Noch keine ausgewerteten Wetten.</b><div class="mu">Sobald deine Spiele beendet sind, stehen sie hier.</div>'}</div>`);
 }
 function vAcc(){
   const d=bets.filter(b=>b.res!=='open'),st=d.reduce((s,b)=>s+b.stake+b.fee,0),pl=d.reduce((s,b)=>s+b.pay,0)-st,w=d.filter(b=>b.res==='won').length,n=d.filter(b=>b.res!=='void').length,dis=acc.on?'disabled':'';
@@ -320,7 +406,7 @@ function render(){
   const q=sel.reduce((x,s)=>x*s.q,1);$('#bar').hidden=!sel.length||tab!=='games';$('#bar').innerHTML=`<span>Wettschein (${sel.length})</span><span>Quote ${dec(q)}</span>`;
 }
 function calc(){const s=Math.round(num(stake)*100),fee=Math.round(s*acc.fee/100);return{s,fee,win:Math.round(s*sel.reduce((x,y)=>x*y.q,1))}}
-function sums(){const c=calc(),ok=c.s>0;$('#sum').innerHTML=ok?`${c.fee?`Gebühr ${eur(c.fee)}<br>`:''}Abbuchung ${eur(c.s+c.fee)}<br><b>Mögliche Auszahlung ${eur(c.win)}</b>${sel.every(x=>x.p&&x.lv!=='sus')?`<br><span class="mu">Rechnerisch kommen im Schnitt ${pc(sel.reduce((x,y)=>x*y.p*y.q,1)/(1+acc.fee/100))} der Abbuchung zurück.</span>`:''}`:'Bitte einen gültigen Einsatz eingeben.';
+function sums(){const c=calc(),ok=c.s>0;$('#sum').innerHTML=ok?`${c.fee?`Gebühr ${eur(c.fee)}<br>`:''}Abbuchung ${eur(c.s+c.fee)}<br><b>Mögliche Auszahlung ${eur(c.win)}</b>${sel.every(x=>x.p&&x.lv!=='sus')?`<br><span class="mu">Rechnerisch kommen im Schnitt ${pc(sel.reduce((x,y)=>x*y.p*y.q,1)/(1+acc.fee/100))} der Abbuchung zurück.</span>`:''}${sel.every(x=>x.pc)?`<br><span class="mu">Geschätzte Gewinnchance: ${pc(sel.reduce((x,y)=>x*y.pc,1))}</span>`:''}`:'Bitte einen gültigen Einsatz eingeben.';
   const p=$('#place');p.disabled=acc.on&&(!ok||c.s+c.fee>acc.bal);p.textContent=!acc.on?'Spiel starten und Kontostand sperren':ok&&c.s+c.fee>acc.bal?'Kontostand reicht nicht':'Spielgeld-Wette platzieren'}
 function slip(){
   if(!sel.length){$('#slip').close();return render()}
@@ -345,7 +431,7 @@ function restore(a,b){acc={bal:Math.round(a.bal),on:false,fee:Math.min(50,a.fee)
 function validBackup(d){return d&&(d.app==='wuppertipp'||d.app==='trockentipp')&&(d.slots===undefined||Array.isArray(d.slots)&&d.slots.every(validSlot))&&Number.isFinite(d.acc?.bal)&&d.acc.bal>=0&&Number.isFinite(d.acc.fee)&&d.acc.fee>=0&&Array.isArray(d.bets)&&d.bets.every(b=>/^b\d+$/.test(b.id)&&RES[b.res]&&[b.stake,b.fee,b.pay,b.at].every(Number.isFinite)&&Array.isArray(b.legs)&&b.legs.length&&b.legs.every(l=>L(l.l)&&RES[l.res]&&Number.isFinite(l.q)&&Number.isFinite(l.t)&&typeof l.h==='string'&&typeof l.a==='string'))}
 const A={
   tab(d){tab=d.v;scrollTo(0,0);render();if(tab==='games'||tab==='table')refresh();if(tab==='bets')settle().then(render)},
-  lg(d){if(lg!==d.v)einfahrt();lg=d.v;render();refresh()},view(d){view=d.v;render()},filter(d){filter=d.v;render()},reload(){refresh(true)},odds:loadOdds,onlyGood(){onlyGood=!onlyGood;render()},
+  lg(d){if(lg!==d.v)einfahrt();lg=d.v;render();refresh()},view(d){view=d.v;render()},filter(d){filter=d.v;render()},reload(){refresh(true)},odds:loadOdds,relearn(){learn(L(lg),true)},onlyGood(){onlyGood=!onlyGood;render()},
   pick(d){const g=games(lg).find(x=>x.id===d.g),o=g?.m.flatMap(m=>m.o).find(o=>o.k===d.v);if(!o)return render();
     const had=sel.some(s=>s.id===g.id&&s.k===o.k);sel=sel.filter(s=>s.id!==g.id);if(!had)sel.push({id:g.id,rd:g.rd||null,t:g.t,h:g.h,a:g.a,l:g.l,...o});render()},
   rm(d){sel.splice(+d.v,1);render();slip()},close(){$('#slip').close()},place,
