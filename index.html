@@ -57,7 +57,7 @@ const LEAGUES=[
  {id:'epl',n:'Premier League',o:'soccer_epl',e:'soccer/eng.1'},
  {id:'nfl',n:'NFL',o:'americanfootball_nfl',e:'football/nfl',nfl:true}];
 const BOOKS={best:'Beste Quote',tipico_de:'Tipico',bwin_de:'bwin',betano_de:'Betano',interwetten_de:'Interwetten',winamax_de:'Winamax',merkurbets_de:'Merkur Bets'};
-const VERSION=14,H=36e5,$=s=>document.querySelector(s);
+const VERSION=15,H=36e5,$=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const eur=c=>(c/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
 // Deutsche Vereinsnamen, nur für Anzeige und Ergebnis-Abgleich. Gespeichert bleibt der Originalname der Datenquelle.
@@ -538,7 +538,7 @@ function verdicts(l,F,g,sh,sa){ // Einordnung je Wettart
   const nfl=!!l.nfl,u=nfl?'Punkte':'Tore',out=[],top=m=>m.o.reduce((a,b)=>(b.pc||0)>(a.pc||0)?b:a),k=(s,t)=>s.g.filter(t).length;
   const last=s=>{const f=s.g.slice(-5).map(WDL);const w=f.filter(x=>x==='S').length;return`${w===1?'1 Sieg':(w||'keine')+(w?' Siege':' Siege')} aus den letzten ${f.length}`.replace('keine Siege','kein Sieg')};
   for(const m of g?.m||[]){const o=top(m);if(!o.pc)continue;let tx='';const near=o.pc<(m.o.length>2?.42:.55);
-    if(o.m==='w'){const s=o.side==='h'?sh:o.side==='a'?sa:null,z=o.side==='h'?sa:sh;tx=near?'Sehr offen, kein klarer Favorit.':o.pc>=.65?'Klarer Favorit.':'Leichter Favorit.';if(sh.n&&sa.n)tx+=` Form: ${de(F.h)} ${last(sh)}, ${de(F.a)} ${last(sa)}.`}
+    if(o.m==='w'){const s=o.side==='h'?sh:o.side==='a'?sa:null,z=o.side==='h'?sa:sh;tx=near?'Sehr offen, kein klarer Favorit.':o.pc>=.645?'Klarer Favorit.':'Leichter Favorit.';if(sh.n&&sa.n)tx+=` Form: ${de(F.h)} ${last(sh)}, ${de(F.a)} ${last(sa)}.`}
     if(o.m==='t'){tx=g.fc?`Das Modell erwartet ${dec(g.fc.x+g.fc.y,nfl?0:1)} ${u}, die Linie liegt bei ${dec(o.pt,1)}.`:'';if(sh.n&&sa.n){const w=x=>o.side==='o'?x[0]+x[1]>o.pt:x[0]+x[1]<o.pt;tx+=` In dieser Saison war das bei ${de(F.h)} in ${k(sh,w)} von ${sh.n} und bei ${de(F.a)} in ${k(sa,w)} von ${sa.n} Spielen so.`}}
     if(o.m==='s'){const s=o.side==='h'?sh:sa,n=o.side==='h'?F.h:F.a;tx=g.fc?`Das Modell sieht ${de(g.fc.x>=g.fc.y?F.h:F.a)} mit ${dec(Math.abs(g.fc.x-g.fc.y),1)} ${nfl?'Punkten':'Toren'} vorn.`:'';if(s.n)tx+=` ${de(n)} hätte diese Linie in ${k(s,x=>x[0]-x[1]+o.pt>0)} von ${s.n} Saisonspielen geschafft.`}
     out.push({h:m.title,o,near,tx,need:need(o,F.h,F.a,nfl)})}
@@ -565,7 +565,7 @@ function watch(l,F,g,sh,sa,rk){ // Stärken gegen Schwächen, nach Auffälligkei
       if(p.fo&&q.fo)add(18,'Grundordnung',`${H_} zuletzt meist im ${p.fo[0]}, ${A_} im ${q.fo[0]}.`)}
     const hh=sh.g.filter(x=>x[2]),aa=sa.g.filter(x=>!x[2]);if(hh.length>=4&&aa.length>=4){const w=hh.filter(x=>x[0]>x[1]).length,v=aa.filter(x=>x[0]>x[1]).length;add(20+Math.abs(w/hh.length-v/aa.length)*25,'Heim gegen auswärts',`${H_} hat ${w} von ${hh.length} Heimspielen gewonnen, ${A_} ${v} von ${aa.length} Auswärtsspielen.`)}
     if(sh.n>=5&&sa.n>=5){const b=s=>s.g.filter(x=>x[0]&&x[1]).length,r=(b(sh)+b(sa))/(sh.n+sa.n);if(r>=.6||r<=.4)add(26,r>=.6?'Tore auf beiden Seiten':'Oft trifft nur ein Team',`Beide Teams trafen bei ${H_} in ${b(sh)} von ${sh.n} und bei ${A_} in ${b(sa)} von ${sa.n} Spielen.`)}
-    (F.le||[]).forEach((x,i)=>{const s=i?sa:sh,t=x.find(y=>y[0]==='Tore'),all=Math.round(s.f*s.n);if(t&&all>=8&&t[3]/all>=.3&&t[3]<=all)add(24+t[3]/all*20,`${t[1]} ausschalten`,`Er hat ${t[3]} der ${all} Ligatore von ${i?A_:H_} erzielt.`)})}
+    (F.le||[]).forEach((x,i)=>{const s=i?sa:sh,t=x.find(y=>y[0]==='Tore'),all=Math.round(s.f*s.n);if(t&&all>=8&&t[3]/all>=.3&&t[3]<=all){const o=F.ta?.[i]?.out.find(p=>p[0]===t[1]),n=`${t[3]} der ${all} Ligatore von ${i?A_:H_}`;o?add(60,`Spielt ${t[1]}?`,`Er hat ${n} erzielt, aber: ${o[1]}. Fehlt er, spricht das eher gegen Tore von ${i?A_:H_}.`):add(24+t[3]/all*20,`Torgefahr durch ${t[1]}`,`Er hat ${n} erzielt.`)}})}
   P.sort((x,y)=>y.w-x.w);return[...P.filter(x=>x.w===99),...P.filter(x=>x.w!==99).slice(0,4)];
 }
 const sgn=v=>(v>0?'+':v<0?'−':'±')+Math.abs(v);
@@ -591,7 +591,7 @@ function factHTML(){
   if(nfl&&F.ts?.[0]&&F.ts[1])for(const[k,n,,,,hi,d]of NFLROWS){const a=F.ts[0][k],b=F.ts[1][k];if(a&&b)row(n,a[0],b[0],hi,d,a[1],b[1])}
   if(!nfl&&F.ta?.[0]&&F.ta[1]){const[a,b]=F.ta;row('Ballbesitz in %',a.pos,b.pos,null,0);row('Schüsse',a.sh,b.sh,1);row('Aufs Tor',a.sot,b.sot,1);row('Schüsse zugelassen',a.sa,b.sa,0);row('Ecken',a.co,b.co,1);row('Lange Pässe in %',a.lb,b.lb,null,0)}
   h+=sec('Teamvergleich',rows.length?`<table class="vs"><tr><td>${esc(de(F.h))}</td><th></th><td>${esc(de(F.a))}</td></tr>${rows.join('')}</table><p class="mu">Blau ist der bessere Wert. Rang 1 ist der beste der Liga.${nfl?'':` Ballbesitz, Schüsse, Ecken und Pässe gelten für die letzten ${Math.min(F.ta?.[0]?.n||5,F.ta?.[1]?.n||5)} Ligaspiele.`}</p>${nfl?'':['0','1'].map(i=>F.ta?.[i]?.fo?`<div>${esc(de(i==='0'?F.h:F.a))}: meist ${esc(F.ta[i].fo[0])} (${F.ta[i].fo[1]} von ${F.ta[i].n} Spielen)</div>`:'').join('')}`:'');
-  const lead=(x,n)=>x?.length?team(n,`<ul>${x.map(y=>{const q=nfl&&F.in?.flat().find(z=>z[0]===y[1]);return`<li><span class="mu">${esc(y[0])}:</span> <b>${esc(y[1])}</b>, ${esc(y[2])}${q?` <span class="lost">(${esc(q[2])})</span>`:''}</li>`}).join('')}</ul>`):'';
+  const lead=(x,n)=>x?.length?team(n,`<ul>${x.map(y=>{const u=!nfl&&F.ta?.flatMap(t=>t?.out||[]).find(z=>z[0]===y[1]),q=nfl?F.in?.flat().find(z=>z[0]===y[1]):u&&[0,0,/^Rot/.test(u[1])?'vermutlich gesperrt':'zuletzt nicht im Kader'];return`<li><span class="mu">${esc(y[0])}:</span> <b>${esc(y[1])}</b>, ${esc(y[2])}${q?` <span class="lost">(${esc(q[2])})</span>`:''}</li>`}).join('')}</ul>`):'';
   h+=sec('Schlüsselspieler der Saison',lead(F.le?.[0],F.h)+lead(F.le?.[1],F.a));
   const form=(x,n)=>x.n?team(n,`<div class="fo">${x.g.slice(-5).map(y=>`<span class="${{S:'won',N:'lost',U:'void'}[WDL(y)]}"><b>${WDL(y)} ${y[0]}:${y[1]}</b><small>${y[2]?'gegen':'bei'} ${esc(de(y[3]))}</small></span>`).join('')}</div>`):'';
   h+=sec('Form, neuestes Spiel unten',form(sh,F.h)+form(sa,F.a));
