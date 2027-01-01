@@ -57,7 +57,7 @@ const LEAGUES=[
  {id:'epl',n:'Premier League',o:'soccer_epl',e:'soccer/eng.1'},
  {id:'nfl',n:'NFL',o:'americanfootball_nfl',e:'football/nfl',nfl:true}];
 const BOOKS={best:'Beste Quote',tipico_de:'Tipico',bwin_de:'bwin',betano_de:'Betano',interwetten_de:'Interwetten',winamax_de:'Winamax',merkurbets_de:'Merkur Bets'};
-const VERSION=16,H=36e5,$=s=>document.querySelector(s);
+const VERSION=17,H=36e5,$=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const eur=c=>(c/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
 // Deutsche Vereinsnamen, nur für Anzeige und Ergebnis-Abgleich. Gespeichert bleibt der Originalname der Datenquelle.
@@ -259,16 +259,25 @@ async function loadWeather(l,c){
   for(const f of fs){const p=await place4(f,l);if(p)pts.push([f,p])}
   if(!pts.length){if(fs.some(f=>f.v&&!f.v[2]))throw Error('Orte fehlen');c.wx={at:now,g:{},n:0};return}
   const ps=[...new Map(pts.map(([,p])=>[p.join(),p])).values()];
-  const{data}=await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${ps.map(p=>p[0])}&longitude=${ps.map(p=>p[1])}&hourly=temperature_2m,precipitation,wind_speed_10m&forecast_days=11&timeformat=unixtime&timezone=GMT`);
-  const ds=Array.isArray(data)?data:[data],g={};
+  const days=Math.min(11,Math.ceil((Math.max(...pts.map(([f])=>f.t))-now)/DAY)+2),ds=Array(ps.length).fill(null),g={};
+  const part=async i=>{const q=ps.slice(i,i+5),u=`https://api.open-meteo.com/v1/forecast?latitude=${q.map(p=>p[0])}&longitude=${q.map(p=>p[1])}&hourly=temperature_2m,precipitation,wind_speed_10m&forecast_days=${days}&timeformat=unixtime&timezone=GMT`;
+    const{data}=await getJSON(u).catch(async()=>{await new Promise(r=>setTimeout(r,1500));return getJSON(u)});(Array.isArray(data)?data:[data]).forEach((d,j)=>ds[i+j]=d)};
+  await Promise.allSettled(ps.map((_,i)=>i).filter(i=>i%5===0).map(part));if(!ds.some(Boolean))throw Error('leer');
   for(const[f,p]of pts){const h=ds[ps.findIndex(q=>q.join()===p.join())]?.hourly;if(!h)continue;const i=h.time.findIndex(t=>t*1000>f.t-H);if(i<0)continue;
     const av=k=>{const v=h[k].slice(i,i+3).filter(Number.isFinite);return v.length?v.reduce((a,b)=>a+b,0)/v.length:NaN},T=av('temperature_2m'),w=av('wind_speed_10m'),r=av('precipitation');
     if([T,w,r].every(Number.isFinite))g[f.id]=[Math.round(T),Math.round(w),Math.round(r*10)/10]}
   c.wx={at:now,g,n:pts.length};
 }
-async function loadQB(c){ // Stamm-Quarterback = meiste Passing Yards seines Teams, dazu sein aktueller Status
-  const[st,inj]=await Promise.all([espn(`common/v3/sports/football/nfl/statistics/byathlete?region=us&lang=en&isqualified=false&page=1&limit=100&category=offense%3Apassing&sort=passing.passingYards%3Adesc&season=${seasonNow()}&seasontype=2`),espn('site/v2/sports/football/nfl/injuries')]);
-  const S={},q={};for(const t of inj.injuries||[])for(const x of t.injuries||[])if(x.athlete?.position?.abbreviation==='QB')S[t.displayName+'|'+x.athlete.displayName]=x.status||'';
+async function injuries(c,force){ // vollständige Liste aller Teams; die Spielübersicht nennt höchstens fünf pro Team
+  if(c.inj&&Date.now()-c.inj.at<(force?10*6e4:H))return c.inj.T;
+  return once('inj',async()=>{const d=await espn('site/v2/sports/football/nfl/injuries'),T={};if(!d.injuries?.length)throw Error('leer');
+    for(const t of d.injuries){const seen=new Set();T[t.displayName]=(t.injuries||[]).filter(x=>{const n=x.athlete?.displayName;return n&&!seen.has(n)&&seen.add(n)}).map(injRow).filter(Boolean)}
+    c.inj={at:Date.now(),T};return T});
+}
+const injRow=x=>{const a=x.athlete||{},n=a.displayName||a.fullName,st=x.status||'';return n&&st&&st!=='Active'?[n,a.position?.abbreviation||'',st,String(a.id||(a.links||[]).map(l=>/\/id\/(\d+)/.exec(l.href||'')?.[1]).find(Boolean)||'')]:null};
+async function loadQB(c,force){ // Stamm-Quarterback = meiste Passing Yards seines Teams, dazu sein aktueller Status
+  const[st,inj]=await Promise.all([espn(`common/v3/sports/football/nfl/statistics/byathlete?region=us&lang=en&isqualified=false&page=1&limit=100&category=offense%3Apassing&sort=passing.passingYards%3Adesc&season=${seasonNow()}&seasontype=2`),injuries(c,force)]);
+  const S={},q={};for(const[t,v]of Object.entries(inj))for(const x of v)if(x[1]==='QB')S[t+'|'+x[0]]=x[2];
   const T={};for(const a of st.athletes||[]){const v=+a.categories?.find(x=>x.name==='passing')?.values?.[3],n=Object.keys(GEO).find(k=>k.endsWith(' '+a.athlete?.teamName));if(v>0&&n)(T[n]??=[]).push([a.athlete.displayName,v])}
   for(const[n,v]of Object.entries(T)){v.sort((a,b)=>b[1]-a[1]);const all=v.reduce((s,x)=>s+x[1],0),m=v[0],s=S[n+'|'+m[0]];if(s&&s!=='Active')q[n]=[m[0],Math.round(m[1]/all*100)/100,s]}
   if(!Object.keys(T).length)throw Error('leer');c.qb={at:Date.now(),q};
@@ -288,7 +297,7 @@ async function loadXI(l,c){ // Startelf gibt es erst etwa eine Stunde vor Anpfif
 async function context(l,force){
   const c=cache[l.id];if(ctxBusy||!c?.fix?.length||c.fix.some(f=>f.v===undefined))return;ctxBusy=true;
   const old=(x,h)=>!x||Date.now()-x.at>(force?10*6e4:h*H),jobs=[];
-  if(old(c.wx,1)||c.wx.n===undefined)jobs.push(['Wetter',loadWeather(l,c)]);if(l.nfl&&old(c.qb,3))jobs.push(['Verletzungen',loadQB(c)]);if(!l.nfl)jobs.push(['Aufstellungen',loadXI(l,c)]);
+  if(old(c.wx,1)||c.wx.n===undefined)jobs.push(['Wetter',loadWeather(l,c)]);if(l.nfl&&old(c.qb,3))jobs.push(['Verletzungen',loadQB(c,force)]);if(!l.nfl)jobs.push(['Aufstellungen',loadXI(l,c)]);
   try{const r=await Promise.allSettled(jobs.map(j=>j[1]));c.miss=jobs.filter((j,i)=>r[i].status==='rejected').map(j=>j[0]);save('cache',cache);syncSlip()}finally{ctxBusy=false;render();if(lg!==l.id)context(L(lg))}
 }
 function situation(g,l){ // Was gilt für dieses Spiel, und wie stark zählt es?
@@ -462,8 +471,9 @@ async function nflTeams(l,force){ // Alle 32 Teams in einer Abfrage, Ränge selb
 }
 async function depth(l,id,force){ // Stammkräfte laut Depth Chart: jeweils der Erste auf seiner Position
   const s=factStore(l);if(s.dc[id]&&Date.now()-s.dc[id].at<(force?6:24)*H)return s.dc[id].s;
-  return once('dc'+id,async()=>{const d=await espn(`site/v2/sports/football/nfl/teams/${id}/depthcharts`),out=new Set();
-    for(const c of d.depthchart||d.depthcharts||[])if(!/special/i.test(c.name||''))for(const p of Object.values(c.positions||{})){const a=p.athletes?.[0];if(a?.displayName)out.add(a.displayName)}
+  return once('dc'+id,async()=>{const out=new Set();let d;
+    try{d=(await getJSON(`https://sports.core.api.espn.com/v2/sports/football/leagues/nfl/seasons/${seasonNow()}/teams/${id}/depthcharts`)).data}catch{d=await espn(`site/v2/sports/football/nfl/teams/${id}/depthcharts`)}
+    for(const c of d.items||d.depthchart||d.depthcharts||[])if(!/special/i.test(c.name||''))for(const p of Object.values(c.positions||{})){const a=(p.athletes||[]).find(a=>a.rank===1)||p.athletes?.[0];if(!a)continue;if(a.displayName)out.add(a.displayName);const i=a.id||/athletes\/(\d+)/.exec(a.athlete?.$ref||'')?.[1];if(i)out.add('#'+i)}
     if(!out.size)throw Error('leer');s.dc[id]={at:Date.now(),s:[...out]};return s.dc[id].s});
 }
 const statusDe=s=>/reserve|unable|non.football/i.test(s)?['lange verletzt',1]:/suspen/i.test(s)?['gesperrt',1]:/out/i.test(s)?['fällt aus',1]:/doubt/i.test(s)?['sehr fraglich',1]:/question/i.test(s)?['fraglich',0]:/day/i.test(s)?['angeschlagen',0]:null;
@@ -508,8 +518,9 @@ async function loadFact(l,f,force){
       if(l.nfl){const ids=n=>(d.boxscore?.teams||[]).find(t=>t.team?.displayName===n)?.team?.id;
         const[nt,...dc]=await Promise.all([ok('Teamstatistik',nflTeams(l,force)),...[f.h,f.a].map(n=>ids(n)?ok('Stammkräfte',depth(l,ids(n),force)):null)]);
         o.ts=nt?[nt.T[f.h]||null,nt.T[f.a]||null]:null;
-        o.in=[f.h,f.a].map((n,i)=>((d.injuries||[]).find(t=>t.team?.displayName===n)?.injuries||[]).map(x=>{const st=statusDe(x.status||''),p=x.athlete?.displayName||x.athlete?.fullName;if(!st||!p)return null;const ab=x.athlete.position?.abbreviation||'';return[p,ab,st[0],st[1],dc[i]?.includes(p)||cache.nfl?.qb?.q?.[n]?.[0]===p?1:0]}).filter(Boolean));
-        o.inOk=Array.isArray(d.injuries);
+        const all=await ok('Verletztenliste',injuries(cache.nfl,force));
+        o.in=[f.h,f.a].map((n,i)=>(all?all[n]||[]:((d.injuries||[]).find(t=>t.team?.displayName===n)?.injuries||[]).map(injRow).filter(Boolean)).map(([p,ab,s_,id])=>{const st=statusDe(s_);if(!st)return null;return[p,ab,st[0],st[1],dc[i]?.includes(p)||id&&dc[i]?.includes('#'+id)||(o.le[i]||[]).some(x=>x[1]===p)||cache.nfl?.qb?.q?.[n]?.[0]===p?1:0]}).filter(Boolean));
+        o.inOk=!!all||Array.isArray(d.injuries);o.dcOk=!!(dc[0]&&dc[1]);
       }else{const past=await ok('Letzte Spiele',pastOf(l));if(past)o.ta=await Promise.all([f.h,f.a].map(n=>tactics(l,n,past.filter(x=>x.t<f.t-H))))}
       if(miss.length>=(l.nfl?2:2)&&s.g[f.id]){s.g[f.id].miss=miss;return s.g[f.id]}
       o.miss=[...new Set(miss)];const live=games(l.id).find(x=>x.fx===f.id);o.g=snap(live)||s.g[f.id]?.g||null;s.g[f.id]=o;factSave(l);return o;
@@ -547,7 +558,9 @@ function verdicts(l,F,g,sh,sa){ // Einordnung je Wettart
 function watch(l,F,g,sh,sa,rk){ // Stärken gegen Schwächen, nach Auffälligkeit sortiert
   const P=[],add=(w,t,d)=>P.push({w,t,d}),H_=de(F.h),A_=de(F.a),d0=v=>dec(v,0),d1=v=>dec(v,1);
   for(const i of g?.it||[])if(i.hit)add(99,i.s,i.d);
-  if(l.nfl){const[a,b]=F.ts||[];if(a&&b){const N=32;
+  if(l.nfl){(F.le||[]).forEach((x,i)=>{for(const y of x){const o=F.in?.[i]?.find(p=>p[0]===y[1]);if(!o||/Passspiel/.test(y[0])&&g?.it?.some(t=>t.s.includes(y[1])))continue;const T=i?A_:H_,off=/Passspiel|Laufspiel|Receiver/.test(y[0]);
+      add((off?90:50)-(o[3]?0:15),`${o[3]?'Ohne':'Spielt'} ${y[1]}${o[3]?'':'?'}`,`${o[3]?T+' verliert damit seinen Topspieler':'Er ist der Topspieler von '+T} (${y[0]}: ${y[2]}). Status: ${o[2]}.${off?` Die Saisonwerte im Teamvergleich enthalten ihn noch, mit Ersatz kann der Angriff schwächer sein.`:''}`);}});
+    const[a,b]=F.ts||[];if(a&&b){const N=32;
       for(const[o,d,on,dn]of[[a,b,H_,A_],[b,a,A_,H_]])for(const[x,y,nm,dm]of[['ro','rd','Laufspiel','Laufabwehr'],['po','pd','Passspiel','Passabwehr']]){if(!o[x]||!d[y])continue;const[v,r]=o[x],[z,q]=d[y],gap=q-r; // q groß = schwache Abwehr
         const nums=`${on} schafft ${d0(v)} Yards pro Spiel (Rang ${r}), ${dn} lässt ${d0(z)} zu (Rang ${q}).`;
         if(r<=12&&q>=21)add(40+gap,`${nm} ${on}: Stärke gegen Schwäche`,nums+(x==='ro'?' Achte auf lange Drives am Boden. Sie fressen Zeit und spielen dem Unter in die Karten.':' Achte auf weite Pässe. Gelingen sie früh, hilft das dem Über.'));
@@ -575,15 +588,15 @@ function factHTML(){
   if(!F)return head+`<p>${busy_?'Sammle Statistiken, Verletzte und die letzten Spiele. Beim ersten Mal dauert das einige Sekunden.':'Die Daten sind gerade nicht erreichbar. Bitte später erneut versuchen.'}</p>`;
   const live=games(id).find(x=>x.fx===fx),g=live?snap(live):F.g,R=seasonGames(l).filter(x=>x[0]<F.t/DAY-.05),sh=seasonOf(R,F.h),sa=seasonOf(R,F.a),rk=seasonRanks(R),rh=rk.of(F.h),ra=rk.of(F.a);
   const mine=[...bets.filter(b=>b.res==='open').flatMap(b=>b.legs),...sel].filter(x=>x.l===id&&findFix(x,[{id:fx,t:F.t,h:F.h,a:F.a}])),seen=new Set();
-  let h=head+`<div class="mu">Stand ${stamp(F.at)}${F.t<Date.now()?', vor dem Anpfiff eingefroren':''}${F.miss?.length?`. Nicht erreichbar: ${esc(F.miss.join(', '))}`:''}</div>`;
+  let h=head+`<div class="mu">Stand ${stamp(F.at)}${F.t<Date.now()?', vor dem Anpfiff eingefroren':''}${(m=>m.length?`. Nicht erreichbar: ${esc(m.join(', '))}`:'')([...(F.miss||[]),...(live&&cache[id]?.miss?.includes('Wetter')?['Wetter']:[])])}</div>`;
   const sec=(t,b)=>b?`<section><h3>${t}</h3>${b}</section>`:'';
   h+=sec('Deine Wette',mine.filter(x=>!seen.has(x.k)&&seen.add(x.k)).map(x=>`<div class="bx hit"><b>${esc(betName({h:F.h,a:F.a},x))}</b><br>${esc(need(x,F.h,F.a,nfl))}${(c=>c?`<div class="mu">Geschätzte Chance: ${pc(c)}</div>`:'')(g?.m.flatMap(m=>m.o).find(o=>o.m===x.m&&o.side===x.side&&o.pt===x.pt)?.pc||x.pc)}</div>`).join(''));
   const V=verdicts(l,F,g,sh,sa);h+=sec('Einordnung der Wetten',V.map(v=>`<div class="bx"><div class="row sp"><div><div class="mu">${esc(v.h)}</div><b>${esc(betName({h:F.h,a:F.a},v.o))}</b></div><b class="big">${pc(v.o.pc)}</b></div><div>${esc(v.tx)}</div><div class="mu">${esc(v.need)}</div></div>`).join('')+(V.length?`<p class="mu">Gezeigt ist jeweils die wahrscheinlichere Seite. Wahrscheinlich heißt nicht automatisch lohnend, dafür zählt auch die Quote.${key||F.t<Date.now()?'':' Die Linien stammen aus den Demo-Quoten.'}</p>`:''));
   h+=sec('Darauf achten',watch(l,F,g,sh,sa,rk).map(p=>`<div class="bx"><b>${esc(p.t)}</b><br>${esc(p.d)}</div>`).join(''));
   const team=(n,b)=>`<h4>${esc(de(n))}</h4>${b}`;
   if(nfl&&F.in){const one=(a,n)=>{const k=a.filter(x=>x[4]),r=a.filter(x=>!x[4]),li=x=>`<li><b>${esc(x[0])}</b>${x[1]?`, ${esc(POS[x[1]]||x[1])}`:''}: <span class="${x[3]?'lost':''}">${esc(x[2])}</span></li>`;
-      return team(n,(k.length?`<ul>${k.sort((x,y)=>y[3]-x[3]).map(li).join('')}</ul>`:`<p class="mu">${F.inOk?'Keine Stammkraft gemeldet.':'Keine Daten.'}</p>`)+(r.length?`<details><summary>${r.length} weitere gemeldet</summary><ul>${r.sort((x,y)=>y[3]-x[3]).map(li).join('')}</ul></details>`:''))};
-    h+=sec('Ausfälle und Fragezeichen',one(F.in[0],F.h)+one(F.in[1],F.a)+'<p class="mu">Oben stehen Stammkräfte laut Depth Chart. Lange Verletzte tauchen dort oft nicht mehr auf und stehen dann unter „weitere“. Die endgültige Liste kommt 90 Minuten vor Kickoff.</p>')}
+      return team(n,(k.length?`<ul>${k.sort((x,y)=>y[3]-x[3]).map(li).join('')}</ul>`:`<p class="mu">${!F.inOk?'Keine Daten.':F.dcOk?'Keine Stammkraft gemeldet.':r.length?'Keiner der Topspieler aus der Statistik. Wer sonst fehlt:':'Niemand gemeldet.'}</p>`)+(r.length?`<details${F.dcOk?'':' open'}><summary>${r.length} weitere gemeldet${(z=>z?`, ${z} davon ${z===1?'fällt':'fallen'} wohl aus`:'')(r.filter(x=>x[3]).length)}</summary><ul>${r.sort((x,y)=>y[3]-x[3]).map(li).join('')}</ul></details>`:''))};
+    h+=sec('Ausfälle und Fragezeichen',one(F.in[0],F.h)+one(F.in[1],F.a)+`<p class="mu">${F.dcOk?'Oben stehen Stammkräfte laut Depth Chart und die Topspieler der Statistik.':'Die Stammaufstellung ist gerade nicht erreichbar. Oben stehen deshalb nur Topspieler der Statistik und der Quarterback.'} Lange Verletzte tauchen dort oft nicht mehr auf und stehen dann unter „weitere“. Die endgültige Liste kommt 90 Minuten vor Kickoff.</p>`)}
   if(!nfl&&F.ta){const x=cache[id]?.xi?.[fx],one=(t,n)=>{const o=x?.ok&&x[n]?x[n].map(p=>[p,'Stammspieler, heute nicht in der Startelf']):t?.out||[];return team(n,o.length?`<ul>${o.map(p=>`<li><b>${esc(p[0])}</b>: ${esc(p[1])}</li>`).join('')}</ul>`:`<p class="mu">${t?'Nichts Auffälliges in den letzten Spielen.':'Keine Daten.'}</p>`)};
     h+=sec('Mögliche Ausfälle',one(F.ta[0],F.h)+one(F.ta[1],F.a)+`<p class="mu">${x?.ok?'Die Startelf steht fest.':'Abgeleitet aus den letzten Aufgeboten, keine offizielle Verletztenliste. Grund und Rückkehr kennt die App nicht. Die Startelf kommt etwa eine Stunde vor Anpfiff.'}</p>`)}
   const rows=[],row=(n,a,b,hi,d=1,r1,r2,N)=>{if(a===null||b===null||a===undefined||b===undefined||!Number.isFinite(a)||!Number.isFinite(b))return;const w=a===b||hi===null?0:(a>b)===!!hi?1:2,c=(v,r,x)=>`<td class="${w===x?'tp':''}"><b>${n.includes('Bilanz')?sgn(v):dec(v,d)}</b>${r?`<small>Rang ${r}</small>`:''}</td>`;rows.push(`<tr>${c(a,r1,1)}<th>${n}</th>${c(b,r2,2)}</tr>`)};
