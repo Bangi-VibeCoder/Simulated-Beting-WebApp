@@ -57,7 +57,7 @@ const LEAGUES=[
  {id:'epl',n:'Premier League',o:'soccer_epl',e:'soccer/eng.1'},
  {id:'nfl',n:'NFL',o:'americanfootball_nfl',e:'football/nfl',nfl:true}];
 const BOOKS={best:'Beste Quote',tipico_de:'Tipico',bwin_de:'bwin',betano_de:'Betano',interwetten_de:'Interwetten',winamax_de:'Winamax',merkurbets_de:'Merkur Bets'};
-const VERSION=15,H=36e5,$=s=>document.querySelector(s);
+const VERSION=16,H=36e5,$=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const eur=c=>(c/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
 // Deutsche Vereinsnamen, nur für Anzeige und Ergebnis-Abgleich. Gespeichert bleibt der Originalname der Datenquelle.
@@ -481,7 +481,7 @@ function duels(d,R,h,a){ // Direkte Duelle aus dem Spielbericht, sonst aus den g
   const E=(d.seasonseries||[]).flatMap(s=>s.events||[]).map(e=>{const c=e.competitors||[],q=s=>c.find(x=>x.homeAway===s)||{},H_=q('home'),A_=q('away');
     return[Date.parse(e.date||e.gameDate)/DAY,H_.team?.displayName||ids[e.homeTeamId],A_.team?.displayName||ids[e.awayTeamId],+(H_.score??e.homeScore??e.homeTeamScore??NaN),+(A_.score??e.awayScore??e.awayTeamScore??NaN)]})
     .filter(x=>x[1]&&x[2]&&x.every((v,i)=>i===1||i===2||Number.isFinite(v))&&x[0]<Date.now()/DAY-.1);
-  const own=R.filter(g=>g[1]===h&&g[2]===a||g[1]===a&&g[2]===h);return[...new Map([...own,...E].map(x=>[Math.round(x[0]),x])).values()].sort((x,y)=>y[0]-x[0]).slice(0,5).map(x=>[Math.round(x[0]),...x.slice(1)]);
+  const own=R.filter(g=>g[1]===h&&g[2]===a||g[1]===a&&g[2]===h);return[...new Map([...own,...E].map(x=>[Math.floor(x[0]),x])).values()].sort((x,y)=>y[0]-x[0]).slice(0,5).map(x=>[Math.round(x[0]*100)/100,...x.slice(1)]);
 }
 async function report(l,f){ // Spielbericht eines beendeten Fußballspiels, ändert sich nicht mehr
   const s=factStore(l);if(s.m[f.id])return s.m[f.id];
