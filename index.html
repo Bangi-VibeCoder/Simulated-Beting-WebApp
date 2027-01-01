@@ -37,6 +37,7 @@ dialog{border:0;color:inherit;background:var(--s1);width:100%;max-width:640px;ma
 .odds .good:not(.on){background:#1c5c41;border-color:#7fd6a5}.odds .bad:not(.on){background:#4b2427;border-color:#d0645a}.odds .sus:not(.on){border-style:dashed;border-color:var(--li)}.odds .good:not(.on) span{color:#d8f3e5}.odds .bad:not(.on) span{color:#f6cfca}.odds .fl{font-weight:700}
 .odds .ch{font-size:21px;line-height:1.3;color:#c3d3d8}.odds .ch.top{color:var(--sk)}.odds .on .ch{color:#231a00}.odds .qt{color:var(--tx);font-size:13px}.strip{display:flex;gap:3px;height:9px;margin:6px 0}.strip i{background:#4f6a74;border-radius:3px;min-width:3px}.strip .top{background:var(--sk)}.lage{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.lage span{font-size:13px;color:var(--mu);border:1px solid var(--s2);border-radius:8px;padding:3px 8px}.lage .hit{border-color:var(--li);color:var(--tx)}.win{display:block;margin:10px 0}.win b{font-size:24px;color:var(--sk)}.pt td:nth-child(n),.pt th:nth-child(n){text-align:right;width:auto}.pt td:first-child,.pt th:first-child{text-align:left;width:46%}details+details{margin-top:0}details{margin-top:10px;font-size:14px}summary{cursor:pointer;color:var(--gr);padding:10px 0;min-height:44px}details p{margin:0 0 10px}.tip{border:2px solid var(--li);margin-top:20px}.won{color:var(--ok)}.lost{color:var(--no)}.void{color:var(--mu)}.leg{border-top:1px solid var(--s2);padding:9px 0}.x{min-width:44px;background:none}
 #toast{position:fixed;z-index:9;left:16px;right:16px;top:calc(env(safe-area-inset-top) + 70px);max-width:560px;margin:auto;background:var(--tx);color:var(--bg);padding:12px 14px;border-radius:12px;font-size:15px}
+#fact{max-height:92dvh;padding-top:0}.fh{position:sticky;top:0;z-index:2;background:var(--s1);margin:0 -16px;padding:12px 16px 8px;border-bottom:1px solid var(--s2)}#fact h3{font-size:18px;margin:22px 0 8px;padding-bottom:5px;border-bottom:2px solid #6da18c}#fact h4{margin:12px 0 4px;font-size:15px}#fact ul{margin:0;padding:0;list-style:none}#fact li{padding:5px 0;border-bottom:1px solid var(--s2);font-size:15px}.bx{background:var(--bg);border-radius:12px;padding:10px 12px;margin-bottom:8px;font-size:15px}.bx.hit{border:1px solid var(--li)}.big{font-size:24px;color:var(--sk);flex:none}.vs{table-layout:fixed}.vs tr>*,.vs td:nth-child(n),.vs th:nth-child(n){text-align:center;width:32%}.vs tr>th:nth-child(n){width:36%;font-size:13px}.vs td small,.fo small{display:block;color:var(--mu);font-size:12px;font-weight:400}.vs .tp b{color:var(--sk)}.fo span{display:flex;gap:10px;align-items:baseline;padding:3px 0}.fo b{min-width:64px;font-variant-numeric:tabular-nums}.fo small{font-size:14px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid b{display:block;font-size:19px;font-variant-numeric:tabular-nums}a{color:var(--gr)}
 </style></head><body>
 <header><h1>Wuppertipp<small>Nur Spielgeld</small></h1><span id="bal"></span><button id="login"></button></header>
@@ -45,6 +46,7 @@ dialog{border:0;color:inherit;background:var(--s1);width:100%;max-width:640px;ma
 <button id="bar" class="pri" hidden></button>
 <nav id="nav"><svg id="gondel" viewBox="0 0 34 24" aria-hidden="true"><path d="M9 0v6M25 0v6" stroke="#cfd8d8" stroke-width="2.2"/><rect x="1" y="5" width="32" height="16" rx="4" fill="#8cc4dd"/><path d="M4 8.5h7v6H4zM13.500 8.500h7v6h-7zM23 8.500h7v6h-7z" fill="#ffd57a"/><path d="M1 16.500h32v2H1z" fill="#f4f3ec"/></svg><div id="tabs"></div></nav>
 <dialog id="slip" aria-label="Wettschein"></dialog>
+<dialog id="fact" aria-label="Factsheet"></dialog>
 <div id="toast" role="status" hidden></div>
 <script>
 'use strict';
@@ -55,7 +57,7 @@ const LEAGUES=[
  {id:'epl',n:'Premier League',o:'soccer_epl',e:'soccer/eng.1'},
  {id:'nfl',n:'NFL',o:'americanfootball_nfl',e:'football/nfl',nfl:true}];
 const BOOKS={best:'Beste Quote',tipico_de:'Tipico',bwin_de:'bwin',betano_de:'Betano',interwetten_de:'Interwetten',winamax_de:'Winamax',merkurbets_de:'Merkur Bets'};
-const VERSION=13,H=36e5,$=s=>document.querySelector(s);
+const VERSION=14,H=36e5,$=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const eur=c=>(c/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
 // Deutsche Vereinsnamen, nur für Anzeige und Ergebnis-Abgleich. Gespeichert bleibt der Originalname der Datenquelle.
@@ -142,17 +144,17 @@ async function refresh(force){
   save('cache',cache);busy=false;context(l);await settle();render();
 }
 async function loadOdds(){
-  const l=L(lg);if(!key||busy)return;busy=true;render();learn(l,true);context(l,true);
+  const l=L(lg);if(!key||busy)return;let good_=false;busy=true;render();learn(l,true);context(l,true);
   try{
     const m=l.nfl?'h2h,spreads,totals':'h2h,totals';
     const url=q=>`https://api.the-odds-api.com/v4/sports/${l.o}/odds/?${q}&markets=${m}&oddsFormat=decimal&apiKey=${encodeURIComponent(key)}`;
     // Bis zu 10 Anbieter zählen als eine Region. Lehnt die API die Liste ab, nur die deutschen laden.
     const{data,head}=await getJSON(url('bookmakers='+[...Object.keys(BOOKS).filter(k=>k!=='best'),...REFS].join(','))).catch(e=>{if(e.status!==422)throw e;return getJSON(url('regions=de'))});
-    (cache[l.id]??={}).odds=data;cache[l.id].oat=Date.now();
+    (cache[l.id]??={}).odds=data;cache[l.id].oat=Date.now();good_=data.length>0;
     const q=head.get('x-requests-remaining');if(q!==null){quota=+q;save('quota',quota)}
     save('cache',cache);syncSlip();const good=tally(games(l.id)).good;toast(data.length?`${data.length} Spiele geladen, ${good===1?'1 Vorteil':good+' Vorteile'} gefunden`:'Für diese Liga gibt es gerade keine Quoten.');
   }catch(e){toast(e.status===401?'API-Key ungültig oder Monatskontingent verbraucht.':e.status===429?'Zu viele Anfragen. Kurz warten.':e.status===404||e.status===422?'Diese Liga liefert gerade keine Quoten.':'Quoten nicht erreichbar. Internetverbindung prüfen.')}
-  busy=false;render();
+  busy=false;render();if(good_)loadFacts(l);
 }
 
 /* ---------- Statistik-Modell ----------
@@ -426,6 +428,184 @@ async function settle(manual){
   if(n)toast(n===1?'1 Wette ausgewertet':n+' Wetten ausgewertet');else if(manual)toast(failed?'Ergebnisse nicht erreichbar.':'Noch kein neues Ergebnis.');
 }
 
+/* ---------- Factsheet: Worauf kommt es in diesem Spiel an? ----------
+   Saisonwerte aus den gespeicherten Ergebnissen, dazu Teamstatistik, Verletzte, Leistungsträger und Spielberichte von ESPN.
+   Alle Sätze entstehen nach festen Regeln aus diesen Zahlen. Fehlt eine Quelle, fehlt der Abschnitt. */
+const FS={},flying=new Map();let factOpen=null,factJob=null,factBusy=new Set();
+const factStore=l=>FS[l.id]??=Object.assign({g:{},m:{},dc:{}},load('f.'+l.id,{}));
+function factSave(l){ // Platz sparen: alte Spiele und Spielberichte entfernen, bei vollem Speicher still bleiben
+  const s=factStore(l),now=Date.now();for(const k in s.g)if(s.g[k].t<now-4*DAY)delete s.g[k];for(const k in s.m)if(s.m[k].t<now-160*DAY)delete s.m[k];
+  try{localStorage.setItem('tt.f.'+l.id,JSON.stringify(s))}catch{}
+}
+const once=(k,fn)=>{if(!flying.has(k))flying.set(k,fn().finally(()=>flying.delete(k)));return flying.get(k)};
+function seasonGames(l){const cut=Date.UTC(seasonNow(),l.nfl?7:6,1)/DAY;return Object.values(hists[l.id]?.m||{}).flatMap(x=>x.g).filter(g=>g[0]>=cut).sort((a,b)=>a[0]-b[0])}
+function seasonOf(R,n){ // Bilanz eines Teams: [eigene, Gegner, zuhause?, Gegnername]
+  const g=R.filter(x=>x[1]===n||x[2]===n).map(x=>x[1]===n?[x[3],x[4],1,x[2],x[0]]:[x[4],x[3],0,x[1],x[0]]),av=(a,i)=>a.length?a.reduce((s,x)=>s+x[i],0)/a.length:0;
+  return{g,n:g.length,f:av(g,0),a:av(g,1)};
+}
+function rankOf(list,v,high){return 1+list.filter(x=>high?x>v+1e-9:x<v-1e-9).length}
+function seasonRanks(R){const T=[...new Set(R.flatMap(g=>[g[1],g[2]]))].map(n=>[n,seasonOf(R,n)]).filter(x=>x[1].n>=3),F=T.map(x=>x[1].f),A=T.map(x=>x[1].a);return{n:T.length,of:n=>{const s=T.find(x=>x[0]===n)?.[1];return s?{f:rankOf(F,s.f,true),a:rankOf(A,s.a,false)}:null}}}
+
+const NFLROWS=[ // Schlüssel, Name, eigene oder gegnerische Werte, Kategorie, Feld, viel = gut, Nachkommastellen
+  ['yo','Yards pro Spiel',0,'passing','netYardsPerGame',1,0],['yd','Yards zugelassen',1,'passing','netYardsPerGame',0,0],
+  ['po','Pass-Yards',0,'passing','netPassingYardsPerGame',1,0],['pd','Pass-Yards zugelassen',1,'passing','netPassingYardsPerGame',0,0],
+  ['ro','Lauf-Yards',0,'rushing','rushingYardsPerGame',1,0],['rd','Lauf-Yards zugelassen',1,'rushing','rushingYardsPerGame',0,0],
+  ['td','Third Downs geschafft in %',0,'miscellaneous','thirdDownConvPct',1,0],['sd','Sacks der Defense',1,'passing','sacks',1,0],['so','Sacks kassiert',0,'passing','sacks',0,0],['to','Ballverlust-Bilanz',0,'miscellaneous','turnOverDifferential',1,0]];
+async function nflTeams(l,force){ // Alle 32 Teams in einer Abfrage, Ränge selbst berechnet
+  const s=factStore(l);if(s.nt&&Date.now()-s.nt.at<(force?10*6e4:6*H))return s.nt;
+  return once('nt',async()=>{const d=await espn(`common/v3/sports/football/nfl/statistics/byteam?region=us&lang=en&contentorigin=espn&limit=50&season=${seasonNow()}&seasontype=2`),names={};
+    for(const c of d.categories||[])names[c.name]=c.names||[];const T={};
+    for(const t of d.teams||[]){const o={};for(const[k,,opp,cat,f]of NFLROWS){const c=(t.categories||[]).find(c=>c.name===cat&&(/^opp/i.test(c.displayName||'')||String(c.splitId)==='900')===!!opp),i=(names[cat]||[]).indexOf(f),v=i<0?NaN:+c?.values?.[i];if(Number.isFinite(v))o[k]=[v]}if(t.team?.displayName&&Object.keys(o).length)T[t.team.displayName]=o}
+    if(Object.keys(T).length<20)throw Error('leer');
+    for(const[k,,,,,hi]of NFLROWS){const all=Object.values(T).map(t=>t[k]?.[0]).filter(Number.isFinite);for(const t of Object.values(T))if(t[k])t[k][1]=rankOf(all,t[k][0],!!hi)}
+    return s.nt={at:Date.now(),T}});
+}
+async function depth(l,id,force){ // Stammkräfte laut Depth Chart: jeweils der Erste auf seiner Position
+  const s=factStore(l);if(s.dc[id]&&Date.now()-s.dc[id].at<(force?6:24)*H)return s.dc[id].s;
+  return once('dc'+id,async()=>{const d=await espn(`site/v2/sports/football/nfl/teams/${id}/depthcharts`),out=new Set();
+    for(const c of d.depthchart||d.depthcharts||[])if(!/special/i.test(c.name||''))for(const p of Object.values(c.positions||{})){const a=p.athletes?.[0];if(a?.displayName)out.add(a.displayName)}
+    if(!out.size)throw Error('leer');s.dc[id]={at:Date.now(),s:[...out]};return s.dc[id].s});
+}
+const statusDe=s=>/reserve|unable|non.football/i.test(s)?['lange verletzt',1]:/suspen/i.test(s)?['gesperrt',1]:/out/i.test(s)?['fällt aus',1]:/doubt/i.test(s)?['sehr fraglich',1]:/question/i.test(s)?['fraglich',0]:/day/i.test(s)?['angeschlagen',0]:null;
+const POS={QB:'Quarterback',RB:'Running Back',FB:'Fullback',WR:'Receiver',TE:'Tight End',OT:'Offensive Line',T:'Offensive Line',G:'Offensive Line',OG:'Offensive Line',C:'Offensive Line',OL:'Offensive Line',DE:'Defensive Line',DT:'Defensive Line',NT:'Defensive Line',DL:'Defensive Line',LB:'Linebacker',OLB:'Linebacker',ILB:'Linebacker',MLB:'Linebacker',CB:'Cornerback',DB:'Defensive Back',S:'Safety',FS:'Safety',SS:'Safety',K:'Kicker',PK:'Kicker',P:'Punter',LS:'Long Snapper'};
+const nflLine=s=>String(s).replace(/(\d),(?=\d{3}\b)/g,'$1.').replace(/\bYDS\b/g,'Yards').replace(/\bCAR\b/g,'Läufe').replace(/\bREC\b/g,'Fänge').replace(/\bINT\b/g,'Interceptions').replace(/\bTD\b/g,'Touchdowns').replace(/^(\d+)\/(\d+)/,'$1 von $2 Pässen');
+const LEAD={nfl:[['passingYards','Passspiel'],['rushingYards','Laufspiel'],['receivingYards','Bester Receiver'],['sacks','Sacks'],['totalTackles','Tackles']],
+  soc:[[/goal/i,'Tore'],[/assist/i,'Vorlagen'],[/^(total)?shots/i,'Schüsse'],[/saves/i,'Paraden']]};
+function leadersOf(d,n,nfl){
+  const t=(d.leaders||[]).find(x=>x.team?.displayName===n);if(!t)return[];
+  return LEAD[nfl?'nfl':'soc'].map(([k,lab])=>{const c=(t.leaders||[]).find(x=>nfl?x.name===k:k.test(x.name||'')||k.test(x.displayName||'')),a=c?.leaders?.[0];if(!a?.athlete?.displayName)return null;
+    const v=String(a.displayValue??a.value??''),m=v.match(/(\d+)\s*$/),sp=v.match(/Matches:\s*(\d+)/i);return[lab,a.athlete.displayName,nfl?nflLine(v):m?m[1]+(sp?` in ${sp[1]} Spielen`:''):v,nfl?0:m?+m[1]:0]}).filter(Boolean);
+}
+function duels(d,R,h,a){ // Direkte Duelle aus dem Spielbericht, sonst aus den gespeicherten Ergebnissen
+  const ids={};for(const t of d.boxscore?.teams||[])if(t.team?.id)ids[t.team.id]=t.team.displayName;
+  const E=(d.seasonseries||[]).flatMap(s=>s.events||[]).map(e=>{const c=e.competitors||[],q=s=>c.find(x=>x.homeAway===s)||{},H_=q('home'),A_=q('away');
+    return[Date.parse(e.date||e.gameDate)/DAY,H_.team?.displayName||ids[e.homeTeamId],A_.team?.displayName||ids[e.awayTeamId],+(H_.score??e.homeScore??e.homeTeamScore??NaN),+(A_.score??e.awayScore??e.awayTeamScore??NaN)]})
+    .filter(x=>x[1]&&x[2]&&x.every((v,i)=>i===1||i===2||Number.isFinite(v))&&x[0]<Date.now()/DAY-.1);
+  const own=R.filter(g=>g[1]===h&&g[2]===a||g[1]===a&&g[2]===h);return[...new Map([...own,...E].map(x=>[Math.round(x[0]),x])).values()].sort((x,y)=>y[0]-x[0]).slice(0,5).map(x=>[Math.round(x[0]),...x.slice(1)]);
+}
+async function report(l,f){ // Spielbericht eines beendeten Fußballspiels, ändert sich nicht mehr
+  const s=factStore(l);if(s.m[f.id])return s.m[f.id];
+  return once('m'+f.id,async()=>{const d=await espn(`site/v2/sports/${l.e}/summary?event=${f.id}`),T={};
+    for(const t of d.boxscore?.teams||[]){const v=n=>{const x=(t.statistics||[]).find(x=>x.name===n),y=parseFloat(String(x?.displayValue??'').replace(/,/g,''));return Number.isFinite(y)?y:null};T[t.team?.displayName]={s:[v('possessionPct'),v('totalShots'),v('shotsOnTarget'),v('wonCorners'),v('totalLongBalls'),v('totalPasses')]}}
+    for(const r of d.rosters||[]){const t=T[r.team?.displayName]??={s:[]},q=(r.roster||[]).filter(p=>p.athlete?.displayName);t.f=typeof r.formation==='string'?r.formation:r.formation?.name||'';t.x=q.filter(p=>p.starter).map(p=>p.athlete.displayName);t.b=q.filter(p=>!p.starter).map(p=>p.athlete.displayName);t.r=q.filter(p=>(p.stats||[]).some(x=>x.name==='redCards'&&+x.value>0)).map(p=>p.athlete.displayName)}
+    if(!T[f.h]?.s||!T[f.a]?.s)throw Error('leer');return s.m[f.id]={t:f.t,T}});
+}
+async function tactics(l,n,past){
+  const last=past.filter(x=>x.done&&(x.h===n||x.a===n)).slice(-5),R=(await Promise.allSettled(last.map(f=>report(l,f)))).map((r,i)=>r.status==='fulfilled'?[r.value,last[i]]:null).filter(Boolean);if(!R.length)return null;
+  const me=R.map(([r])=>r.T[n]),op=R.map(([r,f])=>r.T[f.h===n?f.a:f.h]),av=(a,i)=>{const v=a.map(x=>x?.s?.[i]).filter(x=>x!==null&&x!==undefined);return v.length?Math.round(v.reduce((s,x)=>s+x,0)/v.length*10)/10:null};
+  const lb=av(me,4),ps=av(me,5),fo={};me.forEach(x=>{if(x?.f)fo[x.f]=(fo[x.f]||0)+1});
+  const cnt={};me.forEach(x=>(x?.x||[]).forEach(p=>cnt[p]=(cnt[p]||0)+1));const z=me[me.length-1],full=z?.x?.length===11&&R[R.length-1][1]===last[last.length-1],out=[];
+  if(full){z.r?.forEach(p=>out.push([p,'Rot im letzten Ligaspiel, vermutlich gesperrt']));if(R.length>=4)Object.keys(cnt).filter(p=>cnt[p]>=3&&!z.x.includes(p)&&!z.b.includes(p)).forEach(p=>out.push([p,`${cnt[p]} von ${R.length} Mal Startelf, zuletzt nicht im Kader`]))}
+  return{n:R.length,pos:av(me,0),sh:av(me,1),sot:av(me,2),co:av(me,3),sa:av(op,1),sta:av(op,2),lb:lb!==null&&ps?Math.round(lb/ps*100):null,fo:Object.entries(fo).sort((a,b)=>b[1]-a[1])[0]||null,out};
+}
+const pastOf=l=>{const s=factStore(l);if(s.past&&Date.now()-s.past.at<H)return Promise.resolve(s.past.f);return once('past'+l.id,async()=>{const now=Date.now(),f=(await fetchFixtures(l,now-(l.id==='cl'?150:80)*DAY,now)).filter(x=>x.done);Object.defineProperty(s,'past',{value:{at:now,f},enumerable:false,configurable:true});return f})};
+const snap=x=>x&&{fc:x.fc,it:x.cx?.it||[],m:x.m.map(m=>({title:m.title,o:m.o.map(o=>({lab:o.lab,side:o.side,m:o.m,mt:o.mt,pt:o.pt,pc:o.pc,q:o.q}))}))};
+async function loadFact(l,f,force){
+  const s=factStore(l),late=f.t<Date.now(),key_=l.id+f.id;
+  return once('g'+key_,async()=>{factBusy.add(key_);if(factOpen?.fx===f.id)drawFact();
+    try{const miss=[],ok=async(n,p)=>{try{return await p}catch{miss.push(n);return null}},R=Object.values(hists[l.id]?.m||{}).flatMap(x=>x.g);
+      const d=await ok('Spielübersicht',espn(`site/v2/sports/${l.e}/summary?event=${f.id}`))||{},o={at:Date.now(),t:f.t,h:f.h,a:f.a,rd:f.rd||null,du:duels(d,R,f.h,f.a),le:late?[[],[]]:[leadersOf(d,f.h,l.nfl),leadersOf(d,f.a,l.nfl)]};
+      if(l.nfl){const ids=n=>(d.boxscore?.teams||[]).find(t=>t.team?.displayName===n)?.team?.id;
+        const[nt,...dc]=await Promise.all([ok('Teamstatistik',nflTeams(l,force)),...[f.h,f.a].map(n=>ids(n)?ok('Stammkräfte',depth(l,ids(n),force)):null)]);
+        o.ts=nt?[nt.T[f.h]||null,nt.T[f.a]||null]:null;
+        o.in=[f.h,f.a].map((n,i)=>((d.injuries||[]).find(t=>t.team?.displayName===n)?.injuries||[]).map(x=>{const st=statusDe(x.status||''),p=x.athlete?.displayName||x.athlete?.fullName;if(!st||!p)return null;const ab=x.athlete.position?.abbreviation||'';return[p,ab,st[0],st[1],dc[i]?.includes(p)||cache.nfl?.qb?.q?.[n]?.[0]===p?1:0]}).filter(Boolean));
+        o.inOk=Array.isArray(d.injuries);
+      }else{const past=await ok('Letzte Spiele',pastOf(l));if(past)o.ta=await Promise.all([f.h,f.a].map(n=>tactics(l,n,past.filter(x=>x.t<f.t-H))))}
+      if(miss.length>=(l.nfl?2:2)&&s.g[f.id]){s.g[f.id].miss=miss;return s.g[f.id]}
+      o.miss=[...new Set(miss)];const live=games(l.id).find(x=>x.fx===f.id);o.g=snap(live)||s.g[f.id]?.g||null;s.g[f.id]=o;factSave(l);return o;
+    }finally{factBusy.delete(key_);if(factOpen?.fx===f.id)drawFact()}});
+}
+// Nach dem Laden der Quoten: alle Spiele der nächsten Runde im Hintergrund aktualisieren
+async function loadFacts(l){
+  if(factJob)return;const gs=games(l.id).filter(g=>g.fx&&!g.tbd),t0=gs[0]?.t,todo=gs.filter(g=>g.t<t0+5*DAY).slice(0,18);if(!todo.length)return;
+  factJob={l:l.id,done:0,all:todo.length};render();const q=[...todo],c=cache[l.id];
+  const run=async()=>{for(let g;g=q.shift();){const f=(c.fix||[]).find(f=>f.id===g.fx);if(f)await loadFact(l,f,true).catch(()=>{});factJob.done++;const n=$('#fj');if(n)n.textContent=jobText()}};
+  await Promise.all([run(),run(),run()]);const good=todo.filter(g=>{const x=factStore(l).g[g.fx];return x&&Date.now()-x.at<10*6e4}).length;c.fa={at:Date.now(),n:good,all:todo.length};save('cache',cache);factJob=null;render();
+}
+const jobText=()=>`Factsheets werden aktualisiert: ${factJob.done} von ${factJob.all}`;
+const factNote=()=>{const f=cache[lg]?.fa;return`<div class="mu" id="fj" style="margin:-2px 0 10px">${factJob?.l===lg?jobText():f?`Factsheets von ${stamp(f.at)}: ${f.n} von ${f.all} Spielen der nächsten Runde`:key?'Factsheets aktualisieren sich mit den Quoten.':''}</div>`};
+
+/* Auswertung in Sätzen */
+const need=(o,h,a,nfl)=>{const u=nfl?'Punkte':'Tore',one=n=>n===1?(nfl?'1 Punkt':'1 Tor'):`${n} ${u}`,dat=n=>n===1?(nfl?'1 Punkt':'1 Tor'):`${n} ${nfl?'Punkten':'Toren'}`,T=de(o.side==='h'?h:a),end=nfl?'inklusive Verlängerung':'nach 90 Minuten plus Nachspielzeit';
+  if(o.m==='w')return o.side==='d'?`Es muss ${end} unentschieden stehen.`:`${T} muss ${end} vorne liegen.`;
+  const int=Number.isInteger(o.pt);
+  if(o.m==='t')return o.side==='o'?`Es müssen mindestens ${one(Math.floor(o.pt)+1)} fallen.${int?` Bei genau ${o.pt} gibt es den Einsatz zurück.`:''}`:`Es dürfen höchstens ${one(Math.ceil(o.pt)-1)} fallen.${int?` Bei genau ${o.pt} gibt es den Einsatz zurück.`:''}`;
+  const back=int?` Bei genau ${dat(Math.abs(o.pt))} ${o.pt<0?'Vorsprung':'Rückstand'} gibt es den Einsatz zurück.`:'';
+  if(o.pt<0)return`${T} muss mit mindestens ${dat(Math.floor(-o.pt)+1)} Vorsprung gewinnen.${back}`;
+  const m=Math.ceil(o.pt)-1;return m<=0?`${T} ${o.pt===0?'muss gewinnen. Bei Unentschieden gibt es den Einsatz zurück.':'darf nicht verlieren.'}`:`${T} darf höchstens mit ${dat(m)} Rückstand verlieren oder muss besser abschneiden.${back}`};
+const WDL=x=>x[0]>x[1]?'S':x[0]<x[1]?'N':'U';
+function verdicts(l,F,g,sh,sa){ // Einordnung je Wettart
+  const nfl=!!l.nfl,u=nfl?'Punkte':'Tore',out=[],top=m=>m.o.reduce((a,b)=>(b.pc||0)>(a.pc||0)?b:a),k=(s,t)=>s.g.filter(t).length;
+  const last=s=>{const f=s.g.slice(-5).map(WDL);const w=f.filter(x=>x==='S').length;return`${w===1?'1 Sieg':(w||'keine')+(w?' Siege':' Siege')} aus den letzten ${f.length}`.replace('keine Siege','kein Sieg')};
+  for(const m of g?.m||[]){const o=top(m);if(!o.pc)continue;let tx='';const near=o.pc<(m.o.length>2?.42:.55);
+    if(o.m==='w'){const s=o.side==='h'?sh:o.side==='a'?sa:null,z=o.side==='h'?sa:sh;tx=near?'Sehr offen, kein klarer Favorit.':o.pc>=.65?'Klarer Favorit.':'Leichter Favorit.';if(sh.n&&sa.n)tx+=` Form: ${de(F.h)} ${last(sh)}, ${de(F.a)} ${last(sa)}.`}
+    if(o.m==='t'){tx=g.fc?`Das Modell erwartet ${dec(g.fc.x+g.fc.y,nfl?0:1)} ${u}, die Linie liegt bei ${dec(o.pt,1)}.`:'';if(sh.n&&sa.n){const w=x=>o.side==='o'?x[0]+x[1]>o.pt:x[0]+x[1]<o.pt;tx+=` In dieser Saison war das bei ${de(F.h)} in ${k(sh,w)} von ${sh.n} und bei ${de(F.a)} in ${k(sa,w)} von ${sa.n} Spielen so.`}}
+    if(o.m==='s'){const s=o.side==='h'?sh:sa,n=o.side==='h'?F.h:F.a;tx=g.fc?`Das Modell sieht ${de(g.fc.x>=g.fc.y?F.h:F.a)} mit ${dec(Math.abs(g.fc.x-g.fc.y),1)} ${nfl?'Punkten':'Toren'} vorn.`:'';if(s.n)tx+=` ${de(n)} hätte diese Linie in ${k(s,x=>x[0]-x[1]+o.pt>0)} von ${s.n} Saisonspielen geschafft.`}
+    out.push({h:m.title,o,near,tx,need:need(o,F.h,F.a,nfl)})}
+  return out;
+}
+function watch(l,F,g,sh,sa,rk){ // Stärken gegen Schwächen, nach Auffälligkeit sortiert
+  const P=[],add=(w,t,d)=>P.push({w,t,d}),H_=de(F.h),A_=de(F.a),d0=v=>dec(v,0),d1=v=>dec(v,1);
+  for(const i of g?.it||[])if(i.hit)add(99,i.s,i.d);
+  if(l.nfl){const[a,b]=F.ts||[];if(a&&b){const N=32;
+      for(const[o,d,on,dn]of[[a,b,H_,A_],[b,a,A_,H_]])for(const[x,y,nm,dm]of[['ro','rd','Laufspiel','Laufabwehr'],['po','pd','Passspiel','Passabwehr']]){if(!o[x]||!d[y])continue;const[v,r]=o[x],[z,q]=d[y],gap=q-r; // q groß = schwache Abwehr
+        const nums=`${on} schafft ${d0(v)} Yards pro Spiel (Rang ${r}), ${dn} lässt ${d0(z)} zu (Rang ${q}).`;
+        if(r<=12&&q>=21)add(40+gap,`${nm} ${on}: Stärke gegen Schwäche`,nums+(x==='ro'?' Achte auf lange Drives am Boden. Sie fressen Zeit und spielen dem Unter in die Karten.':' Achte auf weite Pässe. Gelingen sie früh, hilft das dem Über.'));
+        else if(r<=10&&q<=10)add(30+20-r-q,`${nm} ${on}: Stärke gegen Stärke`,nums+' Wer sich hier durchsetzt, bestimmt oft das Spiel.');
+        else if(r>=21&&q<=12)add(25-gap/2,`${nm} ${on}: schwerer Stand`,nums+` Hier dürfte ${on} Mühe haben.`);
+        else add(Math.abs(gap)/2,`${nm} ${on} gegen ${dm} ${dn}`,nums)}
+      for(const[o,d,on,dn]of[[a,b,H_,A_],[b,a,A_,H_]])if(o.so&&d.sd&&d.sd[1]<=12&&o.so[1]>=18)add(35+o.so[1]-d.sd[1],`Druck auf den Quarterback von ${on}`,`${dn} kommt auf ${d0(d.sd[0])} Sacks (Rang ${d.sd[1]}), ${on} hat ${d0(o.so[0])} kassiert (Rang ${o.so[1]}). Sacks beenden Drives und drücken die Punktzahl.`);
+      if(a.to&&b.to&&Math.abs(a.to[0]-b.to[0])>=6){const t=a.to[0]>b.to[0];add(28+Math.abs(a.to[0]-b.to[0])/2,'Ballverluste',`${t?H_:A_} hat die bessere Bilanz (${sgn(t?a.to[0]:b.to[0])} gegen ${sgn(t?b.to[0]:a.to[0])}). Ein Ballverlust in der eigenen Hälfte bringt dem Gegner oft leichte Punkte.`)}
+      if(a.td&&b.td&&Math.abs(a.td[0]-b.td[0])>=6){const t=a.td[0]>b.td[0];add(20+Math.abs(a.td[0]-b.td[0])/2,'Third Downs',`${t?H_:A_} hält den Ball öfter: ${d0(t?a.td[0]:b.td[0])} % geschaffte dritte Versuche gegen ${d0(t?b.td[0]:a.td[0])} %.`)}}
+  }else{const[p,q]=F.ta||[],n=rk.n,rh=rk.of(F.h),ra=rk.of(F.a),hi=Math.ceil(n/3),lo=n-hi+1;
+    if(rh&&ra)for(const[o,d,on,dn,so,sd]of[[rh,ra,H_,A_,sh,sa],[ra,rh,A_,H_,sa,sh]]){const nums=`${on} trifft ${d1(so.f)} Mal pro Spiel (Rang ${o.f} von ${n}), ${dn} kassiert ${d1(sd.a)} (Rang ${d.a}).`;
+      if(o.f<=hi&&d.a>=lo)add(45+d.a-o.f,`Angriff ${on}: Stärke gegen Schwäche`,nums+' Ein frühes Tor hier hilft dem Über.');else if(o.f<=hi&&d.a<=hi)add(32,`Angriff ${on}: Stärke gegen Stärke`,nums);else if(o.f>=lo&&d.a<=hi)add(34,`Angriff ${on}: schwerer Stand`,nums+' Das spricht eher für wenige Tore.');else add(8+Math.abs(d.a-o.f)/2,`Angriff ${on} gegen Abwehr ${dn}`,nums)}
+    if(p&&q){if(p.pos!==null&&q.pos!==null&&Math.abs(p.pos-q.pos)>=6){const t=p.pos>q.pos;add(38,'Wer macht das Spiel?',`${t?H_:A_} hat zuletzt im Schnitt ${d0(t?p.pos:q.pos)} % Ballbesitz, ${t?A_:H_} nur ${d0(t?q.pos:p.pos)} %. Achte auf Konter von ${t?A_:H_} nach Ballgewinnen.`)}
+      for(const[o,d,on,dn]of[[p,q,H_,A_],[q,p,A_,H_]]){if(o.sh!==null&&d.sa!==null&&o.sh>=14&&d.sa>=14)add(36,`Viele Abschlüsse für ${on} möglich`,`${on} schießt zuletzt ${d1(o.sh)} Mal pro Spiel, ${dn} lässt ${d1(d.sa)} Schüsse zu.`);if(o.lb!==null&&o.lb>=14)add(22,`Lange Bälle von ${on}`,`${o.lb} % der Pässe sind lang. Achte auf Kopfballduelle und zweite Bälle.`)}
+      if(p.fo&&q.fo)add(18,'Grundordnung',`${H_} zuletzt meist im ${p.fo[0]}, ${A_} im ${q.fo[0]}.`)}
+    const hh=sh.g.filter(x=>x[2]),aa=sa.g.filter(x=>!x[2]);if(hh.length>=4&&aa.length>=4){const w=hh.filter(x=>x[0]>x[1]).length,v=aa.filter(x=>x[0]>x[1]).length;add(20+Math.abs(w/hh.length-v/aa.length)*25,'Heim gegen auswärts',`${H_} hat ${w} von ${hh.length} Heimspielen gewonnen, ${A_} ${v} von ${aa.length} Auswärtsspielen.`)}
+    if(sh.n>=5&&sa.n>=5){const b=s=>s.g.filter(x=>x[0]&&x[1]).length,r=(b(sh)+b(sa))/(sh.n+sa.n);if(r>=.6||r<=.4)add(26,r>=.6?'Tore auf beiden Seiten':'Oft trifft nur ein Team',`Beide Teams trafen bei ${H_} in ${b(sh)} von ${sh.n} und bei ${A_} in ${b(sa)} von ${sa.n} Spielen.`)}
+    (F.le||[]).forEach((x,i)=>{const s=i?sa:sh,t=x.find(y=>y[0]==='Tore'),all=Math.round(s.f*s.n);if(t&&all>=8&&t[3]/all>=.3&&t[3]<=all)add(24+t[3]/all*20,`${t[1]} ausschalten`,`Er hat ${t[3]} der ${all} Ligatore von ${i?A_:H_} erzielt.`)})}
+  P.sort((x,y)=>y.w-x.w);return[...P.filter(x=>x.w===99),...P.filter(x=>x.w!==99).slice(0,4)];
+}
+const sgn=v=>(v>0?'+':v<0?'−':'±')+Math.abs(v);
+function factHTML(){
+  const{l:id,fx}=factOpen,l=L(id),s=factStore(l),F=s.g[fx],busy_=factBusy.has(id+fx),f=(cache[id]?.fix||[]).find(x=>x.id===fx)||F,nfl=!!l.nfl;if(!f)return'';
+  const head=`<div class="fh"><div class="row sp"><b>Factsheet</b><div class="row"><button class="chip" data-a="factNew" ${busy_||f.t<Date.now()?'disabled':''}>${busy_?'Lädt …':'Aktualisieren'}</button><button class="chip" data-a="factClose">Schließen</button></div></div></div><h2 style="margin-top:12px">${esc(de(f.h))} – ${esc(de(f.a))}</h2><div class="mu">${esc(l.n)}${f.rd?', '+esc(f.rd):''} · ${f.tbd?'Uhrzeit offen':stamp(f.t)+' Uhr'}</div>`;
+  if(!F)return head+`<p>${busy_?'Sammle Statistiken, Verletzte und die letzten Spiele. Beim ersten Mal dauert das einige Sekunden.':'Die Daten sind gerade nicht erreichbar. Bitte später erneut versuchen.'}</p>`;
+  const live=games(id).find(x=>x.fx===fx),g=live?snap(live):F.g,R=seasonGames(l).filter(x=>x[0]<F.t/DAY-.05),sh=seasonOf(R,F.h),sa=seasonOf(R,F.a),rk=seasonRanks(R),rh=rk.of(F.h),ra=rk.of(F.a);
+  const mine=[...bets.filter(b=>b.res==='open').flatMap(b=>b.legs),...sel].filter(x=>x.l===id&&findFix(x,[{id:fx,t:F.t,h:F.h,a:F.a}])),seen=new Set();
+  let h=head+`<div class="mu">Stand ${stamp(F.at)}${F.t<Date.now()?', vor dem Anpfiff eingefroren':''}${F.miss?.length?`. Nicht erreichbar: ${esc(F.miss.join(', '))}`:''}</div>`;
+  const sec=(t,b)=>b?`<section><h3>${t}</h3>${b}</section>`:'';
+  h+=sec('Deine Wette',mine.filter(x=>!seen.has(x.k)&&seen.add(x.k)).map(x=>`<div class="bx hit"><b>${esc(betName({h:F.h,a:F.a},x))}</b><br>${esc(need(x,F.h,F.a,nfl))}${(c=>c?`<div class="mu">Geschätzte Chance: ${pc(c)}</div>`:'')(g?.m.flatMap(m=>m.o).find(o=>o.m===x.m&&o.side===x.side&&o.pt===x.pt)?.pc||x.pc)}</div>`).join(''));
+  const V=verdicts(l,F,g,sh,sa);h+=sec('Einordnung der Wetten',V.map(v=>`<div class="bx"><div class="row sp"><div><div class="mu">${esc(v.h)}</div><b>${esc(betName({h:F.h,a:F.a},v.o))}</b></div><b class="big">${pc(v.o.pc)}</b></div><div>${esc(v.tx)}</div><div class="mu">${esc(v.need)}</div></div>`).join('')+(V.length?`<p class="mu">Gezeigt ist jeweils die wahrscheinlichere Seite. Wahrscheinlich heißt nicht automatisch lohnend, dafür zählt auch die Quote.${key||F.t<Date.now()?'':' Die Linien stammen aus den Demo-Quoten.'}</p>`:''));
+  h+=sec('Darauf achten',watch(l,F,g,sh,sa,rk).map(p=>`<div class="bx"><b>${esc(p.t)}</b><br>${esc(p.d)}</div>`).join(''));
+  const team=(n,b)=>`<h4>${esc(de(n))}</h4>${b}`;
+  if(nfl&&F.in){const one=(a,n)=>{const k=a.filter(x=>x[4]),r=a.filter(x=>!x[4]),li=x=>`<li><b>${esc(x[0])}</b>${x[1]?`, ${esc(POS[x[1]]||x[1])}`:''}: <span class="${x[3]?'lost':''}">${esc(x[2])}</span></li>`;
+      return team(n,(k.length?`<ul>${k.sort((x,y)=>y[3]-x[3]).map(li).join('')}</ul>`:`<p class="mu">${F.inOk?'Keine Stammkraft gemeldet.':'Keine Daten.'}</p>`)+(r.length?`<details><summary>${r.length} weitere gemeldet</summary><ul>${r.sort((x,y)=>y[3]-x[3]).map(li).join('')}</ul></details>`:''))};
+    h+=sec('Ausfälle und Fragezeichen',one(F.in[0],F.h)+one(F.in[1],F.a)+'<p class="mu">Oben stehen Stammkräfte laut Depth Chart. Lange Verletzte tauchen dort oft nicht mehr auf und stehen dann unter „weitere“. Die endgültige Liste kommt 90 Minuten vor Kickoff.</p>')}
+  if(!nfl&&F.ta){const x=cache[id]?.xi?.[fx],one=(t,n)=>{const o=x?.ok&&x[n]?x[n].map(p=>[p,'Stammspieler, heute nicht in der Startelf']):t?.out||[];return team(n,o.length?`<ul>${o.map(p=>`<li><b>${esc(p[0])}</b>: ${esc(p[1])}</li>`).join('')}</ul>`:`<p class="mu">${t?'Nichts Auffälliges in den letzten Spielen.':'Keine Daten.'}</p>`)};
+    h+=sec('Mögliche Ausfälle',one(F.ta[0],F.h)+one(F.ta[1],F.a)+`<p class="mu">${x?.ok?'Die Startelf steht fest.':'Abgeleitet aus den letzten Aufgeboten, keine offizielle Verletztenliste. Grund und Rückkehr kennt die App nicht. Die Startelf kommt etwa eine Stunde vor Anpfiff.'}</p>`)}
+  const rows=[],row=(n,a,b,hi,d=1,r1,r2,N)=>{if(a===null||b===null||a===undefined||b===undefined||!Number.isFinite(a)||!Number.isFinite(b))return;const w=a===b||hi===null?0:(a>b)===!!hi?1:2,c=(v,r,x)=>`<td class="${w===x?'tp':''}"><b>${n.includes('Bilanz')?sgn(v):dec(v,d)}</b>${r?`<small>Rang ${r}</small>`:''}</td>`;rows.push(`<tr>${c(a,r1,1)}<th>${n}</th>${c(b,r2,2)}</tr>`)};
+  if(sh.n&&sa.n){const u=nfl?'Punkte':'Tore';row(u+' pro Spiel',sh.f,sa.f,1,1,rh?.f,ra?.f);row(u+' kassiert',sh.a,sa.a,0,1,rh?.a,ra?.a)}
+  if(nfl&&F.ts?.[0]&&F.ts[1])for(const[k,n,,,,hi,d]of NFLROWS){const a=F.ts[0][k],b=F.ts[1][k];if(a&&b)row(n,a[0],b[0],hi,d,a[1],b[1])}
+  if(!nfl&&F.ta?.[0]&&F.ta[1]){const[a,b]=F.ta;row('Ballbesitz in %',a.pos,b.pos,null,0);row('Schüsse',a.sh,b.sh,1);row('Aufs Tor',a.sot,b.sot,1);row('Schüsse zugelassen',a.sa,b.sa,0);row('Ecken',a.co,b.co,1);row('Lange Pässe in %',a.lb,b.lb,null,0)}
+  h+=sec('Teamvergleich',rows.length?`<table class="vs"><tr><td>${esc(de(F.h))}</td><th></th><td>${esc(de(F.a))}</td></tr>${rows.join('')}</table><p class="mu">Blau ist der bessere Wert. Rang 1 ist der beste der Liga.${nfl?'':` Ballbesitz, Schüsse, Ecken und Pässe gelten für die letzten ${Math.min(F.ta?.[0]?.n||5,F.ta?.[1]?.n||5)} Ligaspiele.`}</p>${nfl?'':['0','1'].map(i=>F.ta?.[i]?.fo?`<div>${esc(de(i==='0'?F.h:F.a))}: meist ${esc(F.ta[i].fo[0])} (${F.ta[i].fo[1]} von ${F.ta[i].n} Spielen)</div>`:'').join('')}`:'');
+  const lead=(x,n)=>x?.length?team(n,`<ul>${x.map(y=>{const q=nfl&&F.in?.flat().find(z=>z[0]===y[1]);return`<li><span class="mu">${esc(y[0])}:</span> <b>${esc(y[1])}</b>, ${esc(y[2])}${q?` <span class="lost">(${esc(q[2])})</span>`:''}</li>`}).join('')}</ul>`):'';
+  h+=sec('Schlüsselspieler der Saison',lead(F.le?.[0],F.h)+lead(F.le?.[1],F.a));
+  const form=(x,n)=>x.n?team(n,`<div class="fo">${x.g.slice(-5).map(y=>`<span class="${{S:'won',N:'lost',U:'void'}[WDL(y)]}"><b>${WDL(y)} ${y[0]}:${y[1]}</b><small>${y[2]?'gegen':'bei'} ${esc(de(y[3]))}</small></span>`).join('')}</div>`):'';
+  h+=sec('Form, neuestes Spiel unten',form(sh,F.h)+form(sa,F.a));
+  h+=sec('Direkte Duelle',F.du?.length?`<ul>${F.du.map(x=>`<li><span class="mu">${new Date(x[0]*DAY).toLocaleDateString('de-DE')}</span> ${esc(de(x[1]))} – ${esc(de(x[2]))} <b>${x[3]}:${x[4]}</b></li>`).join('')}</ul><p class="mu">Alte Duelle sagen wenig aus, Kader und Trainer wechseln.</p>`:'');
+  return h+`<p class="mu">Alle Sätze entstehen automatisch aus Zahlen von ESPN. Statistik beschreibt die Vergangenheit, kein Ergebnis ist sicher.</p>`;
+}
+function drawFact(){const d=$('#fact');if(!factOpen){d.close();return}const y=d.scrollTop,op=[...d.querySelectorAll('details')].map(x=>x.open);d.innerHTML=factHTML();[...d.querySelectorAll('details')].forEach((x,i)=>x.open=!!op[i]);if(!d.open)d.showModal();d.scrollTop=y}
+function openFact(id,fx,force){
+  const l=L(id),s=factStore(l),F=s.g[fx],f=(cache[id]?.fix||[]).find(x=>x.id===fx),now=Date.now();factOpen={l:id,fx};hists[id]??=load('h.'+id,{m:{}});if(!models[id])learn(l).then(()=>factOpen?.fx===fx&&drawFact());
+  const old=!F||F.t>now&&(force||now-F.at>H||F.at<(cache[id]?.oat||0)-5*6e4||F.miss?.length&&now-F.at>6e4);
+  if(f&&old)loadFact(l,f,force).catch(()=>{});$('#fact').scrollTop=0;drawFact();
+}
+const legFix=x=>{const f=(cache[x.l]?.fix||[]),e=x.fx||findFix(x,f)?.id;return e&&(f.some(y=>y.id===e)||factStore(L(x.l)).g[e])?e:null};
+
 /* ---------- Ansicht ---------- */
 const day=t=>new Date(t).toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'2-digit'}),clock=t=>new Date(t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}),stamp=t=>new Date(t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 const chips=()=>`<div class="row scroll">${LEAGUES.map(l=>`<button class="chip ${l.id===lg?'on':''}" data-a="lg" data-v="${l.id}">${l.n}</button>`).join('')}</div>`;
@@ -442,8 +622,8 @@ function vGames(){
     h+=`<div class="card"><div class="row sp"><b>Quoten-Analyse</b>${t.good?`<button class="chip ${onlyGood?'on':''}" data-a="onlyGood" aria-pressed="${onlyGood}">Nur Vorteile</button>`:''}</div>
     ${t.all?`<div style="margin-top:6px"><span class="won">▲ ${t.good} mit Vorteil</span> · <span class="lost">▼ ${t.bad} sehr schlecht</span> <span class="mu">von ${t.all} Tipps</span></div>${t.good?'':'<div class="mu">Kein Vorteil ist der Normalfall: Anbieter rechnen ihre Marge in jede Quote ein.</div>'}`:'<div class="mu">Zu wenige Anbieter für einen Vergleich.</div>'}
     <details data-x="model" ${openWhy.has('model')?'open':''}><summary>So rechnet das Modell</summary><p>Jede Quote enthält eine versteckte Marge. Das Modell rechnet sie bei allen Anbietern heraus und mittelt, wie wahrscheinlich der Markt einen Ausgang findet. Pinnacle zählt dabei dreifach, weil der Anbieter mit sehr kleiner Marge arbeitet. Danach vergleicht es diesen fairen Wert mit deiner Quote.</p><p><b class="won">▲ Grün:</b> mindestens 2 % besser als fair. <b class="lost">▼ Rot:</b> mindestens 10 % schlechter. Ohne Farbe liegt alles dazwischen.</p><p><b>Tipp des Spieltags:</b> die Wette mit dem höchsten durchschnittlichen Rückfluss der Runde. Tipps unter 20 % Chance sind ausgenommen, weil dort die Schätzung zu unsicher ist.</p><p>Das ist ein Preisvergleich, keine Vorhersage. Auch eine grüne Wette mit 40 % Chance geht in 6 von 10 Fällen verloren. Kleine Vorteile können Zufall sein und zeigen sich, wenn überhaupt, erst nach Hunderten Wetten.</p></details></div>`}
-  h+=modelCard();
-  return h+byDay(list,x=>`<div class="card"><div class="mu">${x.tbd?'Uhrzeit offen':clock(x.t)+' Uhr'}</div><div class="teams">${esc(de(x.h))} – ${esc(de(x.a))}</div>${pills(x)}${x.m.map(m=>`<div class="mk"><div class="mu">${m.title}${m.o.some(o=>o.pc)?' · Chance in %':''}</div>${strip(m)}<div class="odds">${m.o.map(o=>`<button data-a="pick" data-g="${esc(x.id)}" data-v="${o.k}" class="${o.lv||''} ${sel.some(s=>s.id===x.id&&s.k===o.k)?'on':''}"><span>${esc(o.lab)}</span>${o.pc?`<b class="ch ${o.pc===Math.max(...m.o.map(z=>z.pc))?'top':''}">${pc(o.pc)}</b><span class="qt">Quote <b>${dec(o.q)}</b></span>`:`<b>${dec(o.q)}</b>`}${key?`<span>${esc(o.b.replace(' (DE)',''))}</span>`:''}${o.lv?`<span class="fl">${flag(o)}</span>`:''}</button>`).join('')}</div></div>`).join('')}${(f=>f.length?`<details data-x="${esc(x.id)}" ${openWhy.has(x.id)?'open':''}><summary>Warum markiert?</summary>${f.map(o=>`<p><b class="${o.lv==='good'?'won':o.lv==='bad'?'lost':''}">${esc(o.mt)}: ${esc(o.lab)}</b><br>${esc(why(o))}</p>`).join('')}</details>`:'')(x.m.flatMap(m=>m.o).filter(o=>o.lv))}${probTable(x)}</div>`,key?q=>tipCard(g.filter(x=>x.rd===q)):null);
+  h+=factNote()+modelCard();
+  return h+byDay(list,x=>`<div class="card"><div class="row sp"><div class="mu">${x.tbd?'Uhrzeit offen':clock(x.t)+' Uhr'}</div>${x.fx?`<button class="chip" data-a="fact" data-l="${x.l}" data-v="${esc(x.fx)}">Factsheet</button>`:''}</div><div class="teams">${esc(de(x.h))} – ${esc(de(x.a))}</div>${pills(x)}${x.m.map(m=>`<div class="mk"><div class="mu">${m.title}${m.o.some(o=>o.pc)?' · Chance in %':''}</div>${strip(m)}<div class="odds">${m.o.map(o=>`<button data-a="pick" data-g="${esc(x.id)}" data-v="${o.k}" class="${o.lv||''} ${sel.some(s=>s.id===x.id&&s.k===o.k)?'on':''}"><span>${esc(o.lab)}</span>${o.pc?`<b class="ch ${o.pc===Math.max(...m.o.map(z=>z.pc))?'top':''}">${pc(o.pc)}</b><span class="qt">Quote <b>${dec(o.q)}</b></span>`:`<b>${dec(o.q)}</b>`}${key?`<span>${esc(o.b.replace(' (DE)',''))}</span>`:''}${o.lv?`<span class="fl">${flag(o)}</span>`:''}</button>`).join('')}</div></div>`).join('')}${(f=>f.length?`<details data-x="${esc(x.id)}" ${openWhy.has(x.id)?'open':''}><summary>Warum markiert?</summary>${f.map(o=>`<p><b class="${o.lv==='good'?'won':o.lv==='bad'?'lost':''}">${esc(o.mt)}: ${esc(o.lab)}</b><br>${esc(why(o))}</p>`).join('')}</details>`:'')(x.m.flatMap(m=>m.o).filter(o=>o.lv))}${probTable(x)}</div>`,key?q=>tipCard(g.filter(x=>x.rd===q)):null);
 }
 function vTable(){
   const l=L(lg),t=cache[lg]?.tab;if(!t?.length)return chips()+`<div class="card">${busy?'Lade Tabelle …':'Tabelle nicht verfügbar. <button data-a="reload">Erneut versuchen</button>'}</div>`;
@@ -453,7 +633,7 @@ const RES={open:'Offen',won:'Gewonnen',lost:'Verloren',void:'Storniert'};
 function vBets(){
   const list=bets.filter(b=>filter==='open'?b.res==='open':b.res!=='open');
   return`<div class="row" style="margin-bottom:12px"><button class="chip ${filter==='open'?'on':''}" data-a="filter" data-v="open">Offen</button><button class="chip ${filter!=='open'?'on':''}" data-a="filter" data-v="done">Ausgewertet</button><button class="chip" data-a="settle" style="margin-left:auto">Auswerten</button></div>`+
-  (list.map(b=>`<div class="card"><div class="row sp"><b>${b.legs.length>1?`Kombi mit ${b.legs.length} Tipps`:'Einzelwette'}</b><b class="${b.res}">${RES[b.res]}</b></div><div class="mu">${stamp(b.at)}</div>${b.legs.map((l,i)=>`<div class="leg"><div class="mu">${esc(de(l.h))} – ${esc(de(l.a))}${l.score?` · <b>${esc(l.score)}</b>`:` · ${stamp(l.t)}`}${l.rd?`<br>${esc(L(l.l).n)}, ${esc(l.rd)}`:''}</div><div class="row sp"><span>${esc(l.mt)}: ${esc(l.lab)}</span><b class="${l.res}">${dec(l.q)}</b></div>${l.res==='open'&&b.res==='open'&&l.t<Date.now()-3*H?`<div class="mu" style="margin-top:6px">Kein Ergebnis gefunden? Selbst eintragen:</div><div class="odds">${[['won','Gewonnen'],['lost','Verloren'],['void','Storno']].map(([v,n])=>`<button data-a="man" data-b="${b.id}" data-i="${i}" data-v="${v}">${n}</button>`).join('')}</div>`:''}</div>`).join('')}<div class="leg row sp"><span>Einsatz ${eur(b.stake)}${b.fee?`<br><span class="mu">zzgl. ${eur(b.fee)} Gebühr</span>`:''}${b.legs.every(l=>l.pc>0)?`<br><span class="mu">Chance bei Abgabe ${pc(b.legs.reduce((x,l)=>x*l.pc,1))}</span>`:''}</span><b>${b.res==='open'?'Möglich '+eur(Math.round(b.stake*b.legs.reduce((q,l)=>q*(l.res==='void'?1:l.q),1))):'Auszahlung '+eur(b.pay)}</b></div></div>`).join('')||`<div class="card" style="text-align:center">${TUFFI}${filter==='open'?'<b>Keine offenen Wetten.</b><div class="mu">Tuffi sprang am 21. Juli 1950 ohne langes Überlegen. Du darfst dir Zeit lassen.</div>':'<b>Noch keine ausgewerteten Wetten.</b><div class="mu">Sobald deine Spiele beendet sind, stehen sie hier.</div>'}</div>`);
+  (list.map(b=>`<div class="card"><div class="row sp"><b>${b.legs.length>1?`Kombi mit ${b.legs.length} Tipps`:'Einzelwette'}</b><b class="${b.res}">${RES[b.res]}</b></div><div class="mu">${stamp(b.at)}</div>${b.legs.map((l,i)=>`<div class="leg"><div class="mu">${esc(de(l.h))} – ${esc(de(l.a))}${l.score?` · <b>${esc(l.score)}</b>`:` · ${stamp(l.t)}`}${l.rd?`<br>${esc(L(l.l).n)}, ${esc(l.rd)}`:''}</div><div class="row sp"><span>${esc(l.mt)}: ${esc(l.lab)}</span><b class="${l.res}">${dec(l.q)}</b></div>${(e=>e?`<button class="chip" style="margin-top:6px" data-a="fact" data-l="${l.l}" data-v="${esc(e)}">Factsheet</button>`:'')(b.res==='open'&&legFix(l))}${l.res==='open'&&b.res==='open'&&l.t<Date.now()-3*H?`<div class="mu" style="margin-top:6px">Kein Ergebnis gefunden? Selbst eintragen:</div><div class="odds">${[['won','Gewonnen'],['lost','Verloren'],['void','Storno']].map(([v,n])=>`<button data-a="man" data-b="${b.id}" data-i="${i}" data-v="${v}">${n}</button>`).join('')}</div>`:''}</div>`).join('')}<div class="leg row sp"><span>Einsatz ${eur(b.stake)}${b.fee?`<br><span class="mu">zzgl. ${eur(b.fee)} Gebühr</span>`:''}${b.legs.every(l=>l.pc>0)?`<br><span class="mu">Chance bei Abgabe ${pc(b.legs.reduce((x,l)=>x*l.pc,1))}</span>`:''}</span><b>${b.res==='open'?'Möglich '+eur(Math.round(b.stake*b.legs.reduce((q,l)=>q*(l.res==='void'?1:l.q),1))):'Auszahlung '+eur(b.pay)}</b></div></div>`).join('')||`<div class="card" style="text-align:center">${TUFFI}${filter==='open'?'<b>Keine offenen Wetten.</b><div class="mu">Tuffi sprang am 21. Juli 1950 ohne langes Überlegen. Du darfst dir Zeit lassen.</div>':'<b>Noch keine ausgewerteten Wetten.</b><div class="mu">Sobald deine Spiele beendet sind, stehen sie hier.</div>'}</div>`);
 }
 function vAcc(){
   const d=bets.filter(b=>b.res!=='open'),st=d.reduce((s,b)=>s+b.stake+b.fee,0),pl=d.reduce((s,b)=>s+b.pay,0)-st,w=d.filter(b=>b.res==='won').length,n=d.filter(b=>b.res!=='void').length,dis=acc.on?'disabled':'';
@@ -498,16 +678,18 @@ function place(){
   const n=sel.length;sel=sel.filter(s=>s.t>Date.now());if(sel.length<n){toast('Angepfiffene Spiele wurden entfernt.');return slip()}
   const c=calc();if(!(c.s>0)||c.s+c.fee>acc.bal)return;
   acc.bal-=c.s+c.fee;bets.unshift({id:'b'+Date.now()+Math.floor(Math.random()*1e4),at:Date.now(),stake:c.s,fee:c.fee,res:'open',pay:0,legs:sel.map(s=>({...s,res:'open'}))});
+  sel.forEach(x=>{const l=L(x.l),f=(cache[x.l]?.fix||[]).find(f=>f.id===x.fx);if(f&&!factStore(l).g[f.id])loadFact(l,f).catch(()=>{})});
   persist();sel=[];$('#slip').close();tab='bets';filter='open';render();scrollTo(0,0);toast('Wette platziert');
 }
 const validSlot=x=>x&&/^s\d+$/.test(x.id)&&typeof x.name==='string'&&x.name.length<=30&&Number.isFinite(x.at)&&validBackup({app:'trockentipp',acc:x.acc,bets:x.bets});
 function restore(a,b){acc={bal:Math.round(a.bal),on:false,fee:Math.min(50,a.fee),book:BOOKS[a.book]?a.book:'best'};bets=copy(b);sel=[];return persist()}
 function validBackup(d){return d&&(d.app==='wuppertipp'||d.app==='trockentipp')&&(d.slots===undefined||Array.isArray(d.slots)&&d.slots.every(validSlot))&&Number.isFinite(d.acc?.bal)&&d.acc.bal>=0&&Number.isFinite(d.acc.fee)&&d.acc.fee>=0&&Array.isArray(d.bets)&&d.bets.every(b=>/^b\d+$/.test(b.id)&&RES[b.res]&&[b.stake,b.fee,b.pay,b.at].every(Number.isFinite)&&Array.isArray(b.legs)&&b.legs.length&&b.legs.every(l=>L(l.l)&&RES[l.res]&&Number.isFinite(l.q)&&Number.isFinite(l.t)&&typeof l.h==='string'&&typeof l.a==='string'))}
 const A={
+  fact(d){openFact(d.l,d.v)},factNew(){openFact(factOpen.l,factOpen.fx,true)},factClose(){factOpen=null;$('#fact').close()},
   tab(d){tab=d.v;scrollTo(0,0);render();if(tab==='games'||tab==='table')refresh();if(tab==='bets')settle().then(render)},
   lg(d){if(lg!==d.v)einfahrt();lg=d.v;render();refresh()},view(d){view=d.v;render()},filter(d){filter=d.v;render()},reload(){refresh(true)},odds:loadOdds,relearn(){learn(L(lg),true)},onlyGood(){onlyGood=!onlyGood;render()},
   pick(d){const g=games(lg).find(x=>x.id===d.g),o=g?.m.flatMap(m=>m.o).find(o=>o.k===d.v);if(!o)return render();
-    const had=sel.some(s=>s.id===g.id&&s.k===o.k);sel=sel.filter(s=>s.id!==g.id);if(!had)sel.push({id:g.id,rd:g.rd||null,t:g.t,h:g.h,a:g.a,l:g.l,...o});render()},
+    const had=sel.some(s=>s.id===g.id&&s.k===o.k);sel=sel.filter(s=>s.id!==g.id);if(!had)sel.push({id:g.id,fx:g.fx||null,rd:g.rd||null,t:g.t,h:g.h,a:g.a,l:g.l,...o});render()},
   rm(d){sel.splice(+d.v,1);render();slip()},close(){$('#slip').close()},place,
   settle(){settle(true).then(render)},
   man(d){const b=bets.find(b=>b.id===d.b);if(!b||b.res!=='open')return;b.legs[+d.i].res=d.v;finish(b);persist();render()},
@@ -530,7 +712,7 @@ const A={
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;if($('#main').contains(document.activeElement)&&document.activeElement.tagName==='INPUT')document.activeElement.blur();A[b.dataset.a](b.dataset)});
 document.addEventListener('toggle',e=>{const x=e.target.dataset?.x;if(x)openWhy[e.target.open?'add':'delete'](x)},true);
-$('#login').onclick=()=>setLogin(!acc.on);$('#bar').onclick=slip;
+$('#fact').addEventListener('close',()=>{factOpen=null});$('#login').onclick=()=>setLogin(!acc.on);$('#bar').onclick=slip;
 document.addEventListener('input',e=>{if(e.target.id==='fs'){stake=e.target.value;sums()}});
 document.addEventListener('change',async e=>{const t=e.target;
   if(t.id==='fb'||t.id==='ff')commit();
