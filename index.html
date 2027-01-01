@@ -55,7 +55,7 @@ const LEAGUES=[
  {id:'epl',n:'Premier League',o:'soccer_epl',e:'soccer/eng.1'},
  {id:'nfl',n:'NFL',o:'americanfootball_nfl',e:'football/nfl',nfl:true}];
 const BOOKS={best:'Beste Quote',tipico_de:'Tipico',bwin_de:'bwin',betano_de:'Betano',interwetten_de:'Interwetten',winamax_de:'Winamax',merkurbets_de:'Merkur Bets'};
-const VERSION=12,H=36e5,$=s=>document.querySelector(s);
+const VERSION=13,H=36e5,$=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const eur=c=>(c/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
 // Deutsche Vereinsnamen, nur für Anzeige und Ergebnis-Abgleich. Gespeichert bleibt der Originalname der Datenquelle.
@@ -255,14 +255,14 @@ async function place4(f,l){
 async function loadWeather(l,c){
   const now=Date.now(),fs=(c.fix||[]).filter(f=>f.state==='pre'&&!f.tbd&&f.t>now&&f.t<now+9*DAY),pts=[];
   for(const f of fs){const p=await place4(f,l);if(p)pts.push([f,p])}
-  if(!pts.length){c.wx={at:now,g:{}};return}
+  if(!pts.length){if(fs.some(f=>f.v&&!f.v[2]))throw Error('Orte fehlen');c.wx={at:now,g:{},n:0};return}
   const ps=[...new Map(pts.map(([,p])=>[p.join(),p])).values()];
   const{data}=await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${ps.map(p=>p[0])}&longitude=${ps.map(p=>p[1])}&hourly=temperature_2m,precipitation,wind_speed_10m&forecast_days=11&timeformat=unixtime&timezone=GMT`);
   const ds=Array.isArray(data)?data:[data],g={};
   for(const[f,p]of pts){const h=ds[ps.findIndex(q=>q.join()===p.join())]?.hourly;if(!h)continue;const i=h.time.findIndex(t=>t*1000>f.t-H);if(i<0)continue;
     const av=k=>{const v=h[k].slice(i,i+3).filter(Number.isFinite);return v.length?v.reduce((a,b)=>a+b,0)/v.length:NaN},T=av('temperature_2m'),w=av('wind_speed_10m'),r=av('precipitation');
     if([T,w,r].every(Number.isFinite))g[f.id]=[Math.round(T),Math.round(w),Math.round(r*10)/10]}
-  c.wx={at:now,g};
+  c.wx={at:now,g,n:pts.length};
 }
 async function loadQB(c){ // Stamm-Quarterback = meiste Passing Yards seines Teams, dazu sein aktueller Status
   const[st,inj]=await Promise.all([espn(`common/v3/sports/football/nfl/statistics/byathlete?region=us&lang=en&isqualified=false&page=1&limit=100&category=offense%3Apassing&sort=passing.passingYards%3Adesc&season=${seasonNow()}&seasontype=2`),espn('site/v2/sports/football/nfl/injuries')]);
@@ -284,10 +284,10 @@ async function loadXI(l,c){ // Startelf gibt es erst etwa eine Stunde vor Anpfif
   for(const k in X)if(X[k].t<now-DAY)delete X[k];
 }
 async function context(l,force){
-  const c=cache[l.id];if(ctxBusy||!c?.fix?.length)return;ctxBusy=true;
+  const c=cache[l.id];if(ctxBusy||!c?.fix?.length||c.fix.some(f=>f.v===undefined))return;ctxBusy=true;
   const old=(x,h)=>!x||Date.now()-x.at>(force?10*6e4:h*H),jobs=[];
-  if(old(c.wx,1))jobs.push(['Wetter',loadWeather(l,c)]);if(l.nfl&&old(c.qb,3))jobs.push(['Verletzungen',loadQB(c)]);if(!l.nfl)jobs.push(['Aufstellungen',loadXI(l,c)]);
-  try{const r=await Promise.allSettled(jobs.map(j=>j[1]));c.miss=jobs.filter((j,i)=>r[i].status==='rejected').map(j=>j[0]);save('cache',cache);syncSlip()}finally{ctxBusy=false;render()}
+  if(old(c.wx,1)||c.wx.n===undefined)jobs.push(['Wetter',loadWeather(l,c)]);if(l.nfl&&old(c.qb,3))jobs.push(['Verletzungen',loadQB(c)]);if(!l.nfl)jobs.push(['Aufstellungen',loadXI(l,c)]);
+  try{const r=await Promise.allSettled(jobs.map(j=>j[1]));c.miss=jobs.filter((j,i)=>r[i].status==='rejected').map(j=>j[0]);save('cache',cache);syncSlip()}finally{ctxBusy=false;render();if(lg!==l.id)context(L(lg))}
 }
 function situation(g,l){ // Was gilt für dieses Spiel, und wie stark zählt es?
   const c=cache[l.id]||{},it=[],nfl=!!l.nfl;let x=nfl?0:1,y=x,on=false;const w=g.fx&&c.wx?.g[g.fx],far=g.t-Date.now()>5*DAY?.5:1;
