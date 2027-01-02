@@ -14,6 +14,9 @@ const antwort=(status,body,h)=>new Response(body===null?null:typeof body==='stri
 const rest=r=>{const v=r.headers.get('x-requests-remaining');return v===null?null:+v};
 const hol=u=>fetch(u,{signal:AbortSignal.timeout(12000)});
 
+// Handys schreiben gern „Odds_Key“: Groß- und Kleinschreibung des Secret-Namens ist egal, Leerzeichen am Rand auch
+const mitKey=env=>{const n=Object.keys(env).find(k=>k.toUpperCase()==='ODDS_KEY');return{QUOTEN:env.QUOTEN,ODDS_KEY:n?String(env[n]||'').trim():''}};
+
 async function laden(env,id){
   const[sport,]=LIGEN[id],basis=`${API}${sport}/odds/?markets=${id==='nfl'?'h2h,spreads,totals':'h2h,totals'}&oddsFormat=decimal&apiKey=${encodeURIComponent(env.ODDS_KEY)}`;
   let r=await hol(`${basis}&bookmakers=${ANBIETER}`);if(r.status===422)r=await hol(`${basis}&regions=de`);
@@ -31,8 +34,8 @@ async function automatik(env){
   }catch(x){console.error(JSON.stringify({liga:id,fehler:x.name}))}}
 }
 export default{
-  async fetch(req,env){
-    const u=new URL(req.url);if(req.method==='OPTIONS')return antwort(204,null);
+  async fetch(req,env0){
+    const env=mitKey(env0),u=new URL(req.url);if(req.method==='OPTIONS')return antwort(204,null);
     if(u.pathname==='/')return antwort(200,{dienst:'Wuppertipp Quoten',bereit:!!env.ODDS_KEY});
     const id=u.searchParams.get('l');if(!Object.hasOwn(LIGEN,id||'')||!['/quoten','/laden'].includes(u.pathname))return antwort(404,{fehler:'unbekannt'});
     if(!env.ODDS_KEY)return antwort(503,{fehler:'kein Key hinterlegt'});
@@ -50,5 +53,5 @@ export default{
       return antwort(405,{fehler:'Methode'});
     }catch(x){console.error(JSON.stringify({pfad:u.pathname,liga:id,fehler:x.name}));return antwort(502,{fehler:'nicht erreichbar'})}
   },
-  async scheduled(_,env){if(env.ODDS_KEY)await automatik(env)}
+  async scheduled(_,env0){const env=mitKey(env0);if(env.ODDS_KEY)await automatik(env)}
 };
