@@ -79,7 +79,7 @@ const LEAGUES=[
  {id:'epl',n:'Premier League',o:'soccer_epl',e:'soccer/eng.1'},
  {id:'nfl',n:'NFL',o:'americanfootball_nfl',e:'football/nfl',nfl:true}];
 const BOOKS={best:'Beste Quote',tipico_de:'Tipico',bwin_de:'bwin',betano_de:'Betano',interwetten_de:'Interwetten',winamax_de:'Winamax',merkurbets_de:'Merkur Bets'};
-const VERSION=23,H=36e5,$=s=>document.querySelector(s);
+const VERSION=24,H=36e5,$=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const eur=c=>(c/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
 // Deutsche Vereinsnamen, nur für Anzeige und Ergebnis-Abgleich. Gespeichert bleibt der Originalname der Datenquelle.
@@ -217,7 +217,7 @@ function ladeLigen(ids,auto){return kette=kette.then(async()=>{
 }).catch(()=>{busy=false;render()})}
 function faktenNach(l){const c=cache[l.id];if(key&&c?.odds?.length&&c.oat>(c.fa?.at||0))loadFacts(l)}
 async function starten(){
-  const now=Date.now();if(!key||document.hidden||now-load('st',0)<6e4)return;save('st',now);
+  const now=Date.now();if(!key||document.hidden)return;if(now-load('st',0)<6e4){if(load('fo',0)){await ruhe();frage()}return}save('st',now);
   await Promise.all([credits(true),...[...AUTO,...FRAGE].map(L).map(async l=>{await syncOdds(l);if(l.id!==lg&&(!nextGame(l)||Date.now()-(cache[l.id]?.at||0)>12*H))await fetchLeague(l).catch(()=>{})})]);
   save('cache',cache);render();await ruhe();frage();ladeLigen(AUTO,true);
 }
@@ -225,7 +225,7 @@ function frage(){
   const ls=FRAGE.map(L).filter(nextGame);if(!ls.length||quota!==null&&quota<2||$('dialog[open]'))return;
   const b=(v,t,c)=>`<button class="${c||''}" data-a="frage" data-v="${v}">${t}</button>`;
   $('#frage').innerHTML=`<h2>Auch diese Quoten laden?</h2>${ls.map(l=>`<div class="leg"><b>${l.n}</b><div class="mu">Nächstes Spiel ${new Date(nextGame(l)).toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'2-digit'})}<br>${cache[l.id]?.oat?'Quoten von '+stamp(cache[l.id].oat):'Noch keine Quoten geladen'}</div></div>`).join('')}<div class="fr">${ls.length>1?b(ls.map(l=>l.id).join(),`Beide laden (${ls.length*2} Credits)`,'pri'):''}${ls.map(l=>b(l.id,`${ls.length>1?'Nur ':''}${l.n} (2 Credits)`,ls.length>1?'':'pri')).join('')}${b('','Nein, diesmal nicht')}</div>`;
-  $('#frage').showModal();
+  save('fo',1);$('#frage').showModal();
 }
 
 /* ---------- Statistik-Modell ----------
@@ -1193,7 +1193,7 @@ const A={
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;if($('#main').contains(document.activeElement)&&document.activeElement.tagName==='INPUT')document.activeElement.blur();A[b.dataset.a](b.dataset)});
 document.addEventListener('toggle',e=>{const x=e.target.dataset?.x;if(x)openWhy[e.target.open?'add':'delete'](x)},true);
-$('#fact').addEventListener('close',()=>{factOpen=null});$('#login').onclick=()=>setLogin(!acc.on);$('#bar').onclick=slip;
+$('#fact').addEventListener('close',()=>{factOpen=null});$('#frage').addEventListener('close',()=>save('fo',0));$('#login').onclick=()=>setLogin(!acc.on);$('#bar').onclick=slip;
 document.addEventListener('input',e=>{if(e.target.id==='fs'){stake=e.target.value;sums()}});
 document.addEventListener('change',async e=>{const t=e.target;
   if(t.id==='fb'||t.id==='ff')commit();
@@ -1207,5 +1207,7 @@ document.addEventListener('change',async e=>{const t=e.target;
 document.addEventListener('visibilitychange',()=>{if(document.hidden){wegAt=Date.now();return}refresh();liveTick(true);if(wegAt&&Date.now()-wegAt>30*6e4)starten()});
 render();einfahrt();refresh();starten();setTimeout(sweep,9e3);
 navigator.storage?.persist?.().catch(()=>{});
+let neuDa=false;const neuLaden=()=>{if(neuDa&&(document.hidden||!$('dialog[open]')&&!sel.length))location.reload()};
+navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.neu>VERSION){neuDa=true;neuLaden()}});document.addEventListener('visibilitychange',neuLaden);
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(g=>document.addEventListener('visibilitychange',()=>{if(!document.hidden)g.update().catch(()=>{})})).catch(()=>{});
 </script></body></html>
