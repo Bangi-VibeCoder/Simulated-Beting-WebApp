@@ -1,5 +1,5 @@
 // Offline-Motor: App-Dateien aus dem Netz, ohne Netz aus dem Cache. API-Daten speichert die App selbst.
-const CACHE='wuppertipp-v27',SHELL=['./','index.html','manifest.json','icon.png'];
+const CACHE='wuppertipp-v28',SHELL=['./','index.html','manifest.json','icon.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
 // Nach einem Update: alten Cache löschen und offenen Fenstern Bescheid geben. Ob und wann sie neu laden, entscheidet die App.
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
