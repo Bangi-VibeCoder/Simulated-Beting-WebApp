@@ -5,6 +5,7 @@ const API='https://api.the-odds-api.com/v4/sports/',APP='https://bangi-vibecoder
 const LIGEN={bl1:['soccer_germany_bundesliga',2],bl2:['soccer_germany_bundesliga2',2],cl:['soccer_uefa_champs_league',2],epl:['soccer_epl',2],nfl:['americanfootball_nfl',3]};
 const ANBIETER='tipico_de,bwin_de,betano_de,interwetten_de,winamax_de,merkurbets_de,pinnacle,betfair_ex_eu,marathonbet,betsson';
 const RESERVE=150,VORLAUF=48*STD; // Automatik stoppt bei 150 Credits und lädt nur Ligen, die in 48 Stunden spielen
+const MORGENS=['bl1','cl','nfl']; // 2. Bundesliga und Premier League nur auf Nachfrage in der App
 
 const hash=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -25,7 +26,7 @@ async function laden(env,id){
   await env.QUOTEN.put(id,text,{metadata:meta});return{status:200,text,...meta};
 }
 async function automatik(env){
-  for(const id in LIGEN){try{
+  for(const id of MORGENS){try{
     const e=await hol(`${API}${LIGEN[id][0]}/events?apiKey=${encodeURIComponent(env.ODDS_KEY)}`); // kostenlos
     if(!e.ok){console.log(JSON.stringify({liga:id,status:e.status}));continue}
     const frei=rest(e),bald=(await e.json()).some(x=>{const t=Date.parse(x.commence_time)-Date.now();return t>0&&t<VORLAUF});
